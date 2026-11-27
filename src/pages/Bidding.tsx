@@ -7,7 +7,7 @@ import { AuctionCard } from "@/components/AuctionCard";
 import { PushOptIn } from "@/components/PushOptIn";
 import { effectiveAuctionStatus } from "@/lib/auction";
 import { SELLER_NAME, BID_DISCLAIMER } from "@/config";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Gavel, ShieldAlert, Zap, ArrowLeft } from "lucide-react";
 import AppLogo from "@/components/AppLogo";
 import { toast } from "sonner";
@@ -114,6 +114,29 @@ const Bidding = () => {
     ended.sort((a, b) => new Date(b.end_time).getTime() - new Date(a.end_time).getTime());
     return { live, scheduled, ended: ended.slice(0, 12) };
   }, [items, now]);
+
+  // Deep link support: ?auction=<id> scrolls to and highlights that item.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sharedAuctionId = searchParams.get("auction");
+  useEffect(() => {
+    if (!sharedAuctionId || loading) return;
+    const shown = [...live, ...scheduled, ...ended].some((i) => i.id === sharedAuctionId);
+    if (!shown) {
+      toast.info("That auction is no longer available.");
+    } else {
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`auction-${sharedAuctionId}`);
+        if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("ring-4", "ring-primary");
+        setTimeout(() => el.classList.remove("ring-4", "ring-primary"), 3000);
+      });
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("auction");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedAuctionId, loading]);
 
   return (
     <div className="min-h-screen pb-16">

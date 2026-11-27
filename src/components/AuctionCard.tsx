@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Gavel, Loader2, Trophy, Clock, ImageOff, Zap } from "lucide-react";
+import { Gavel, Loader2, Trophy, Clock, ImageOff, Zap, Share2 } from "lucide-react";
 import { CURRENCY } from "@/config";
 import { cn } from "@/lib/utils";
 import { effectiveAuctionStatus, nextMinBid, formatCountdown } from "@/lib/auction";
@@ -85,6 +85,24 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
     }
   };
 
+  const handleShare = async () => {
+    const url = `${window.location.origin}/bidding?auction=${item.id}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: item.title, text: `Check out ${item.title}`, url });
+        return;
+      }
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copied!");
+    } catch {
+      toast.error("Couldn't copy link");
+    }
+  };
+
   const statusBadge = {
     scheduled: <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary text-secondary-foreground">UPCOMING</span>,
     live: <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-success text-success-foreground animate-pulse">● LIVE</span>,
@@ -93,7 +111,7 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
   }[status];
 
   return (
-    <Card className="gradient-card-bg border-border overflow-hidden flex flex-col">
+    <Card id={`auction-${item.id}`} className="gradient-card-bg border-border overflow-hidden flex flex-col transition-shadow">
       <div className="relative aspect-[4/3] bg-muted flex items-center justify-center">
         {item.video_url ? (
           // preload="none" + controls -- video only starts fetching once the
@@ -115,6 +133,14 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
           <ImageOff className="w-8 h-8 text-muted-foreground" />
         )}
         <div className="absolute top-2 left-2">{statusBadge}</div>
+        <button
+          type="button"
+          onClick={handleShare}
+          aria-label={`Share ${item.title}`}
+          className="absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+        >
+          <Share2 className="h-4 w-4" />
+        </button>
         {status !== "ended" && status !== "cancelled" && (
           <div className="absolute bottom-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full bg-background/80 backdrop-blur text-xs font-semibold">
             <Clock className="w-3 h-3" />
