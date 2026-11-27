@@ -525,7 +525,10 @@ const Admin = () => {
       return;
     }
     toast("Deleted");
+    await removeCardMedia(card);
+  };
 
+  const removeCardMedia = async (card: DbCard) => {
     // Best-effort: the listing is already gone, so a storage hiccup here
     // shouldn't block the admin -- it just leaves an orphaned file to clean
     // up later instead of a broken listing they can't remove.
@@ -542,6 +545,34 @@ const Admin = () => {
       const { error: storageError } = await supabase.storage.from(bucket).remove(paths);
       if (storageError) console.error(`Failed to delete ${bucket} files for card ${card.id}:`, storageError);
     }
+  };
+
+  // Sold-out = no stock left AND nobody currently holding an unpaid claim on
+  // it (a 0-stock card with a live hold is reserved, not sold).
+  const soldOutCards = useMemo(() => {
+    const held = new Set(claims.filter((c) => c.status === "claimed").map((c) => c.card_id));
+    // Pre-orders legitimately sit at 0 stock before arrival -- never treat them as sold.
+    return cards.filter((c) => c.quantity_available <= 0 && !c.is_preorder && !held.has(c.id));
+  }, [cards, claims]);
+
+  const handleDeleteSoldOut = async () => {
+    const targets = soldOutCards;
+    if (targets.length === 0) return;
+    if (
+      !confirm(
+        `Permanently delete ${targets.length} sold-out listing(s)?\n\nTheir photos/videos and claim records are removed. Past sales in Sales History are kept. This cannot be undone.`
+      )
+    )
+      return;
+    const ids = targets.map((c) => c.id);
+    const { error } = await supabase.from("cards").delete().in("id", ids);
+    if (error) {
+      console.error(error);
+      toast.error("Delete failed");
+      return;
+    }
+    toast.success(`Deleted ${targets.length} sold-out listing(s)`);
+    for (const card of targets) await removeCardMedia(card);
   };
 
   const handleMarkAllPreordersReady = async () => {
@@ -1044,6 +1075,17 @@ const Admin = () => {
                     </button>
                   )}
                 </div>
+                {soldOutCards.length > 0 && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleDeleteSoldOut}
+                    title="Permanently delete every listing with no stock left and no pending claims."
+                  >
+                    <Trash2 className="w-4 h-4 mr-1.5 text-destructive" />
+                    Delete {soldOutCards.length} sold-out listing{soldOutCards.length === 1 ? "" : "s"}
+                  </Button>
+                )}
                 {preorderCount > 0 && (
                   <Button
                     size="sm"
