@@ -6,7 +6,7 @@ import { CategoryGrid } from "@/components/CategoryGrid";
 import { useBuyer } from "@/hooks/useBuyer";
 import { useCategoryListing } from "@/hooks/useCategoryListing";
 import { toast } from "sonner";
-import { ChevronLeft, Search, X, SlidersHorizontal } from "lucide-react";
+import { ChevronLeft, Search, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import AppLogo from "@/components/AppLogo";
@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SELLER_NAME, VISUAL_TIERS } from "@/config";
 import { CATEGORY_META } from "@/lib/categoryMeta";
 import { cn } from "@/lib/utils";
+import { FilterBar } from "@/components/FilterBar";
 
 type SortOrder = "none" | "price-asc" | "price-desc";
 const ALL = "__all__";
@@ -141,15 +142,26 @@ const Slabs = () => {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 mb-5">
-          <Button size="sm" variant="outline" onClick={() => setFiltersOpen((v) => !v)} className="sm:hidden">
-            <SlidersHorizontal className="w-3.5 h-3.5 mr-1.5" /> Filters
-          </Button>
-
-          <div className={cn("flex-wrap items-center gap-2 sm:flex", filtersOpen ? "flex" : "hidden")}>
+        <FilterBar
+          open={filtersOpen}
+          onToggle={() => setFiltersOpen((v) => !v)}
+          hasActive={hasActiveFilters}
+          sort={(
+            <Select value={sortOrder} onValueChange={(value: SortOrder) => setSortOrder(value)}>
+              <SelectTrigger className="w-full md:w-[180px]">
+                <SelectValue placeholder="Sort by Price" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Newest</SelectItem>
+                <SelectItem value="price-asc">Price: Low to High</SelectItem>
+                <SelectItem value="price-desc">Price: High to Low</SelectItem>
+              </SelectContent>
+            </Select>
+          )}
+        >
             {availableGradingCompanies.length > 0 && (
               <Select value={gradingCompanyFilter} onValueChange={setGradingCompanyFilter}>
-                <SelectTrigger className="w-[140px]"><SelectValue placeholder="Grader" /></SelectTrigger>
+                <SelectTrigger className="w-full md:w-[140px]"><SelectValue placeholder="Grader" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>Any grader</SelectItem>
                   {availableGradingCompanies.map((g) => <SelectItem key={g} value={g}>{g}</SelectItem>)}
@@ -158,7 +170,7 @@ const Slabs = () => {
             )}
             {availableRarities.length > 0 && (
               <Select value={rarityFilter} onValueChange={setRarityFilter}>
-                <SelectTrigger className="w-[150px]"><SelectValue placeholder="Rarity" /></SelectTrigger>
+                <SelectTrigger className="w-full md:w-[150px]"><SelectValue placeholder="Rarity" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>Any rarity</SelectItem>
                   {availableRarities.map((r) => <SelectItem key={r} value={r}>{r}</SelectItem>)}
@@ -166,7 +178,7 @@ const Slabs = () => {
               </Select>
             )}
             <Select value={visualTierFilter} onValueChange={setVisualTierFilter}>
-              <SelectTrigger className="w-[160px]"><SelectValue placeholder="Tier" /></SelectTrigger>
+              <SelectTrigger className="w-full md:w-[160px]"><SelectValue placeholder="Tier" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL}>Any tier</SelectItem>
                 {VISUAL_TIERS.filter((t) => t.value !== "standard").map((t) => (
@@ -179,21 +191,7 @@ const Slabs = () => {
                 <X className="w-3.5 h-3.5 mr-1" /> Clear
               </Button>
             )}
-          </div>
-
-          <div className="ml-auto">
-            <Select value={sortOrder} onValueChange={(value: SortOrder) => setSortOrder(value)}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Sort by Price" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Default (Newest)</SelectItem>
-                <SelectItem value="price-asc">Price: Low to High</SelectItem>
-                <SelectItem value="price-desc">Price: High to Low</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </div>
+        </FilterBar>
 
         <CategoryGrid
           cards={cards}

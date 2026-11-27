@@ -357,7 +357,7 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
           <div>
             <h3 className="font-bold leading-tight">{card.name}</h3>
             {card.item_type !== "card" && !isSlab && (
-              <p className="text-xs font-semibold text-secondary-foreground truncate">
+              <p className="text-xs font-semibold text-secondary-foreground line-clamp-2 break-words">
                 {ITEM_TYPES.find((t) => t.value === card.item_type)?.label ?? card.item_type}
               </p>
             )}
