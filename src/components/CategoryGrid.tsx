@@ -6,6 +6,9 @@ import type { LucideIcon } from "lucide-react";
 type Card = Database["public"]["Tables"]["cards"]["Row"];
 type Claim = Database["public"]["Tables"]["claims"]["Row"];
 
+// Shared so tiles without claims get the *same* array every render (CardTile is memoised).
+const NO_CLAIMS: Claim[] = [];
+
 interface Props {
   cards: Card[];
   visible: Card[];
@@ -71,7 +74,7 @@ export function CategoryGrid({
         <CardTile
           key={c.id}
           card={c}
-          myClaims={myClaimsByCard[c.id] || []}
+          myClaims={myClaimsByCard[c.id] ?? NO_CLAIMS}
           onClaim={onClaim}
           onUnclaim={onUnclaim}
           disabled={!buyerName && isSaleLive}

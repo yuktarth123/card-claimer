@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Trophy, Crown, Medal, Award, Zap, ChevronLeft, Gift } from "lucide-react";
+import { Trophy, Crown, Medal, Award, Zap, Gift } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -144,13 +143,7 @@ const Leaderboard = () => {
     <div className="min-h-screen pb-12">
       <header className="relative overflow-hidden border-b border-border">
         <div className="absolute inset-0 gradient-hero opacity-30" />
-        <div className="relative container py-6 md:py-10">
-          <Link
-            to="/"
-            className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground mb-3"
-          >
-            <ChevronLeft className="w-4 h-4" /> Back to sale
-          </Link>
+        <div className="relative container py-5 md:py-10">
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-2">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-12 h-12 shrink-0 rounded-xl gradient-gold flex items-center justify-center shadow-glow">

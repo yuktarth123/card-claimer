@@ -203,8 +203,8 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
         {status !== "ended" && status !== "cancelled" && (
           <div
             className={cn(
-              "absolute bottom-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full backdrop-blur text-xs font-semibold tabular-nums",
-              urgency === "none" && "bg-background/80",
+              "absolute bottom-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold tabular-nums",
+              urgency === "none" && "bg-background/90",
               urgency === "urgent" && "bg-warning text-warning-foreground",
               urgency === "critical" && "bg-warning text-warning-foreground motion-safe:animate-pulse",
             )}

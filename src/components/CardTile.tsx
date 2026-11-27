@@ -22,7 +22,7 @@ interface Props {
   isSaleLive: boolean;
 }
 
-export function CardTile({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive }: Props) {
+function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive }: Props) {
   const [pickQuantity, setPickQuantity] = useState(1);
   const [isCarouselOpen, setIsCarouselOpen] = useState(false);
   const [initialMediaIndex, setInitialMediaIndex] = useState(0);
@@ -471,3 +471,6 @@ export function CardTile({ card, myClaims, onClaim, onUnclaim, disabled, isSaleL
     </>
   );
 }
+
+// Memoised: a claim on one listing must not re-render every other tile.
+export const CardTile = React.memo(CardTileImpl);

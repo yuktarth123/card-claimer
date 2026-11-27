@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Database } from "@/integrations/supabase/types";
@@ -23,12 +23,12 @@ export function useCategoryListing(itemType: ItemType) {
   const [isSaleLive, setIsSaleLive] = useState(false);
   const [saleStartTime, setSaleStartTime] = useState<string | null>(null);
 
-  const refetchClaims = async () => {
+  const refetchClaims = useCallback(async () => {
     if (!sessionId) return;
     const { data, error } = await supabase.rpc("get_my_claims", { _session_id: sessionId });
     if (data) setClaims(data);
     if (error) console.error("Error fetching claims:", error);
-  };
+  }, [sessionId]);
 
   useEffect(() => {
     let mounted = true;
@@ -146,13 +146,28 @@ export function useCategoryListing(itemType: ItemType) {
     return () => clearInterval(interval);
   }, []);
 
+  // Per-card claim arrays keep their identity when that card's claims did not
+  // change. A new claim used to hand every tile a fresh array, so the whole
+  // grid re-rendered on each add-to-cart (the lag/flicker on big listings).
+  const prevClaimsByCard = useRef<Record<string, Claim[]>>({});
   const myClaimsByCard = useMemo(() => {
-    const map: Record<string, Claim[]> = {};
+    const grouped: Record<string, Claim[]> = {};
     for (const claim of claims) {
-      if (!map[claim.card_id]) map[claim.card_id] = [];
-      map[claim.card_id].push(claim);
+      if (!grouped[claim.card_id]) grouped[claim.card_id] = [];
+      grouped[claim.card_id].push(claim);
     }
-    return map;
+    const prev = prevClaimsByCard.current;
+    const next: Record<string, Claim[]> = {};
+    for (const [cardId, list] of Object.entries(grouped)) {
+      const old = prev[cardId];
+      const same =
+        old &&
+        old.length === list.length &&
+        old.every((c, i) => c.id === list[i].id && c.quantity === list[i].quantity && c.status === list[i].status);
+      next[cardId] = same ? old : list;
+    }
+    prevClaimsByCard.current = next;
+    return next;
   }, [claims]);
 
   // Sold-out cards are hidden entirely, unless this buyer is holding a claim on
@@ -187,7 +202,7 @@ export function useCategoryListing(itemType: ItemType) {
 
   const myPendingClaims = useMemo(() => claims.filter((c) => c.status === "claimed"), [claims]);
 
-  const handleClaim = async (card: Card, quantity: number) => {
+  const handleClaim = useCallback(async (card: Card, quantity: number) => {
     if (!isSaleLive) {
       toast.info("The sale hasn't started yet! Stay tuned.");
       return;
@@ -212,9 +227,9 @@ export function useCategoryListing(itemType: ItemType) {
       toast.success(`Claimed ${quantity} × ${card.name}!`, { description: "Open your cart to checkout." });
       await refetchClaims();
     }
-  };
+  }, [isSaleLive, name, phone, sessionId, refetchClaims]);
 
-  const handleUnclaim = async (claim: Claim, toastIdToDismiss?: string | number) => {
+  const handleUnclaim = useCallback(async (claim: Claim, toastIdToDismiss?: string | number) => {
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate?.(10);
     }
@@ -226,7 +241,7 @@ export function useCategoryListing(itemType: ItemType) {
       if (toastIdToDismiss) toast.dismiss(toastIdToDismiss);
       await refetchClaims();
     }
-  };
+  }, [sessionId, refetchClaims]);
 
   return {
     cards: visibleCards,

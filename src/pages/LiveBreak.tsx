@@ -19,7 +19,7 @@ type BreakSlotClaim = Database["public"]["Tables"]["break_slot_claims"]["Row"];
 
 const statusLabel: Record<string, string> = {
   upcoming: "Starting Soon",
-  live: "🔴 Live Now",
+  live: "● Live now",
   ended: "Ended",
 };
 
@@ -201,7 +201,7 @@ const LiveBreak = () => {
       />
 
       <header className="border-b border-border">
-        <div className="container py-4 flex items-center justify-between gap-3">
+        <div className="container py-3 flex items-center justify-between gap-3">
           <Link to="/breaks" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ChevronLeft className="w-4 h-4" /> All Breaks
           </Link>
@@ -216,13 +216,13 @@ const LiveBreak = () => {
         </div>
       </header>
 
-      <main className="container py-6">
+      <main className="container py-4">
         <div className="flex flex-wrap items-center gap-2 mb-4">
           <h1 className="text-2xl md:text-3xl font-black">{breakRow.title}</h1>
           <Badge
             className={
               breakRow.status === "live"
-                ? "bg-success text-success-foreground border-0 animate-pulse"
+                ? "bg-live text-live-foreground border-0 motion-safe:animate-pulse"
                 : breakRow.status === "ended"
                   ? "bg-muted text-muted-foreground border-0"
                   : "bg-primary/15 text-primary border border-primary/30"

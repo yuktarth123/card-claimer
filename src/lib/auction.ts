@@ -51,3 +51,35 @@ export function formatCountdown(ms: number): string {
   if (hours > 0) return `${hours}h ${String(minutes).padStart(2, "0")}m`;
   return `${String(minutes).padStart(2, "0")}m ${String(seconds).padStart(2, "0")}s`;
 }
+
+/** Finished auctions stay listed (storefront and admin clean-up) this long. */
+export const AUCTION_RESULT_RETENTION_DAYS = 7;
+export const AUCTION_RESULT_RETENTION_MS = AUCTION_RESULT_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
+type PurgeCandidate = Pick<AuctionItem, "id" | "status" | "start_time" | "end_time" | "bid_count" | "winner_name">;
+
+/** Which finished auctions the admin "clear old results" action may delete.
+ * Eligible: ended/cancelled, ended more than the retention window ago, and
+ * NOT a win that is still missing from Sales History (deleting that would
+ * erase the only record of an unrecorded sale -- those are counted in
+ * `heldBack` instead so the admin can see why they stay). */
+export function selectPurgeableAuctions<T extends PurgeCandidate>(
+  items: T[],
+  recordedAuctionIds: ReadonlySet<string>,
+  now: number = Date.now()
+): { stale: T[]; heldBack: number } {
+  const cutoff = now - AUCTION_RESULT_RETENTION_MS;
+  const stale: T[] = [];
+  let heldBack = 0;
+  for (const item of items) {
+    const status = effectiveAuctionStatus(item, now);
+    if (status !== "ended" && status !== "cancelled") continue;
+    if (new Date(item.end_time).getTime() >= cutoff) continue;
+    if (item.winner_name && !recordedAuctionIds.has(item.id)) {
+      heldBack++;
+      continue;
+    }
+    stale.push(item);
+  }
+  return { stale, heldBack };
+}

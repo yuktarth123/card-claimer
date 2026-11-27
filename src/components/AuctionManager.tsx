@@ -18,7 +18,7 @@ import { CURRENCY, DEFAULT_STARTING_PRICE, DEFAULT_BID_INCREMENT } from "@/confi
 import { AdditionalPhotosField } from "@/components/AdditionalPhotosField";
 import { prepareVideoForUpload, isPayloadTooLargeError } from "@/lib/videoUpload";
 import { parseStorageUrl, buildWhatsAppLink, cn } from "@/lib/utils";
-import { effectiveAuctionStatus, formatCountdown } from "@/lib/auction";
+import { effectiveAuctionStatus, formatCountdown, AUCTION_RESULT_RETENTION_DAYS, selectPurgeableAuctions } from "@/lib/auction";
 
 type DbCard = Database["public"]["Tables"]["cards"]["Row"];
 type AuctionItem = Database["public"]["Tables"]["auction_items"]["Row"];
@@ -422,6 +422,47 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
     if (item.source_card_id && !item.current_bid_name) {
       await supabase.rpc("release_card_from_auction", { _card_id: item.source_card_id });
     }
+  };
+
+  // Finished auctions older than the retention window. A win that was never
+  // recorded in Sales History is NOT eligible -- deleting it would lose the
+  // only record of an unpaid/unrecorded sale, so those stay until handled.
+  const { stale: staleAuctions, heldBack } = useMemo(
+    () => selectPurgeableAuctions(items, recordedAuctionIds, now),
+    [items, now, recordedAuctionIds]
+  );
+
+  const [purging, setPurging] = useState(false);
+  const purgeOldAuctions = async () => {
+    if (staleAuctions.length === 0) return;
+    if (
+      !confirm(
+        `Delete ${staleAuctions.length} finished auction${staleAuctions.length === 1 ? "" : "s"} older than ${AUCTION_RESULT_RETENTION_DAYS} days?\n\nTheir bid history is removed. Recorded sales stay in Sales History.`
+      )
+    )
+      return;
+    setPurging(true);
+    const ids = staleAuctions.map((i) => i.id);
+    const { error } = await supabase.from("auction_items").delete().in("id", ids);
+    if (error) {
+      setPurging(false);
+      toast.error("Couldn't clear old auctions");
+      return;
+    }
+    // Same side effects as deleting one auction by hand: drop media uploaded
+    // only for it (never a source card's file) and free any unit that never sold.
+    const media = staleAuctions
+      .filter((i) => !i.source_card_id)
+      .flatMap((i) => [i.video_url, i.photo_url, ...(i.photo_urls ?? [])]);
+    await deleteMediaFromStorage(media);
+    for (const item of staleAuctions) {
+      if (item.source_card_id && !item.winner_name) {
+        await supabase.rpc("release_card_from_auction", { _card_id: item.source_card_id });
+      }
+    }
+    setPurging(false);
+    toast.success(`Cleared ${ids.length} old auction${ids.length === 1 ? "" : "s"}`);
+    fetchItems();
   };
 
   const deleteAuction = async (item: AuctionItem) => {
@@ -853,6 +894,21 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
         <Card className="gradient-card-bg border-border">
           <CardHeader>
             <CardTitle>Auctions ({items.length})</CardTitle>
+            {(staleAuctions.length > 0 || heldBack > 0) && (
+              <div className="flex flex-wrap items-center gap-2 pt-2 text-sm">
+                {staleAuctions.length > 0 && (
+                  <Button size="sm" variant="outline" disabled={purging} onClick={purgeOldAuctions}>
+                    <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+                    Clear {staleAuctions.length} result{staleAuctions.length === 1 ? "" : "s"} older than {AUCTION_RESULT_RETENTION_DAYS} days
+                  </Button>
+                )}
+                {heldBack > 0 && (
+                  <span className="text-xs text-muted-foreground">
+                    {heldBack} older win{heldBack === 1 ? "" : "s"} kept: not recorded in Sales History yet.
+                  </span>
+                )}
+              </div>
+            )}
           </CardHeader>
           <CardContent>
             <div className="space-y-2 max-h-[60vh] overflow-y-auto">

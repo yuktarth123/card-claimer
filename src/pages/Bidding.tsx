@@ -5,7 +5,7 @@ import { useBuyer } from "@/hooks/useBuyer";
 import { NameGate } from "@/components/NameGate";
 import { AuctionCard } from "@/components/AuctionCard";
 import { PushOptIn } from "@/components/PushOptIn";
-import { effectiveAuctionStatus } from "@/lib/auction";
+import { effectiveAuctionStatus, AUCTION_RESULT_RETENTION_MS } from "@/lib/auction";
 import { SELLER_NAME, BID_DISCLAIMER } from "@/config";
 import { useSearchParams } from "react-router-dom";
 import { Gavel, ShieldAlert, Zap } from "lucide-react";
@@ -13,8 +13,6 @@ import AppLogo from "@/components/AppLogo";
 import { toast } from "sonner";
 
 type AuctionItem = Database["public"]["Tables"]["auction_items"]["Row"];
-
-const ENDED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 
 const Bidding = () => {
   const { name, phone, sessionId, setIdentity } = useBuyer();
@@ -115,7 +113,7 @@ const Bidding = () => {
     scheduled.sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
     ended.sort((a, b) => new Date(b.end_time).getTime() - new Date(a.end_time).getTime());
     // Results only stay on the page for a week; older ones drop off the list.
-    const cutoff = now - ENDED_RETENTION_MS;
+    const cutoff = now - AUCTION_RESULT_RETENTION_MS;
     const recentEnded = ended.filter((i) => new Date(i.end_time).getTime() >= cutoff);
     return { live, scheduled, ended: recentEnded.slice(0, 30) };
   }, [items, now]);

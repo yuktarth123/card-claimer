@@ -4,13 +4,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { Database } from "@/integrations/supabase/types";
 import { Badge } from "@/components/ui/badge";
 import AppLogo from "@/components/AppLogo";
-import { ChevronLeft, Package, Loader2 } from "lucide-react";
+import { Package, Loader2 } from "lucide-react";
 import { CURRENCY, SELLER_NAME } from "@/config";
 
 type BoxBreak = Database["public"]["Tables"]["box_breaks"]["Row"];
 
 const statusOrder: Record<string, number> = { live: 0, upcoming: 1, ended: 2 };
-const statusLabel: Record<string, string> = { upcoming: "Starting Soon", live: "🔴 Live Now", ended: "Ended" };
+const statusLabel: Record<string, string> = { upcoming: "Starting Soon", live: "● Live now", ended: "Ended" };
 
 const BoxBreaks = () => {
   const [breaks, setBreaks] = useState<BoxBreak[]>([]);
@@ -50,24 +50,26 @@ const BoxBreaks = () => {
 
   return (
     <div className="min-h-screen pb-12">
-      <header className="border-b border-border">
-        <div className="container py-5 flex items-center gap-3">
-          <Link to="/" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-            <ChevronLeft className="w-4 h-4" /> Back
-          </Link>
-          <div className="ml-auto flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg gradient-gold flex items-center justify-center shadow-glow">
+      <header className="relative overflow-hidden border-b border-border">
+        <div className="absolute inset-0 gradient-hero opacity-30" />
+        <div className="relative container py-5 md:py-10">
+          <div className="flex items-center gap-2 mb-2">
+            <div className="w-10 h-10 rounded-xl gradient-gold flex items-center justify-center shadow-glow">
               <AppLogo className="w-full h-full" alt={`${SELLER_NAME} Logo`} />
             </div>
-            <span className="font-display font-bold text-sm uppercase">{SELLER_NAME}</span>
+            <span className="font-display font-bold tracking-wide text-base uppercase text-foreground">{SELLER_NAME}</span>
           </div>
+          <h1 className="text-2xl md:text-5xl font-black text-balance flex items-center gap-3">
+            <Package className="w-7 h-7 md:w-10 md:h-10 text-primary" />
+            Box <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">Breaks</span>
+          </h1>
+          <p className="text-muted-foreground mt-1.5 max-w-xl text-sm md:text-base">
+            Watch live, pick your slots, and see what you pull.
+          </p>
         </div>
       </header>
 
-      <main className="container py-8">
-        <h1 className="text-3xl font-black mb-1">Box Breaks</h1>
-        <p className="text-muted-foreground mb-6">Watch live, pick your slots, and see what you pull.</p>
-
+      <main className="container py-5">
         {loading ? (
           <div className="flex justify-center py-16">
             <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
@@ -97,7 +99,7 @@ const BoxBreaks = () => {
                     className={
                       "absolute top-2 right-2 border-0 shadow-md " +
                       (b.status === "live"
-                        ? "bg-success text-success-foreground animate-pulse"
+                        ? "bg-live text-live-foreground motion-safe:animate-pulse"
                         : b.status === "ended"
                           ? "bg-muted-foreground/80 text-background"
                           : "bg-primary/90 text-primary-foreground")
