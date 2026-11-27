@@ -28,7 +28,10 @@ const Index = () => {
   const [liveAuctionsCount, setLiveAuctionsCount] = useState(0);
 
   const fetchCounts = async () => {
-    const { data, error } = await supabase.from("cards").select("item_type, quantity_available, price");
+    const { data, error } = await supabase
+      .from("cards")
+      .select("item_type, quantity_available, price")
+      .gt("quantity_available", 0);
     if (data) setRows(data);
     if (error) console.error("Error fetching listing counts:", error);
   };
@@ -69,13 +72,17 @@ const Index = () => {
     };
 
     fetchInitialData();
+    let countsTimer: ReturnType<typeof setTimeout> | undefined;
 
     // Counts are cheap to refetch outright on any change rather than
     // patching the row list incrementally -- this query only pulls 3 columns.
     const cardsChannel = supabase
       .channel("hub-cards-changes")
       .on("postgres_changes", { event: "*", schema: "public", table: "cards" }, () => {
-        fetchCounts();
+        // Debounced: during a busy sale every claim fires this for every open
+        // hub tab, and each refetch re-downloads the whole table.
+        if (countsTimer) clearTimeout(countsTimer);
+        countsTimer = setTimeout(fetchCounts, 10_000);
       })
       .subscribe();
 
@@ -108,6 +115,7 @@ const Index = () => {
 
     return () => {
       mounted = false;
+      if (countsTimer) clearTimeout(countsTimer);
       supabase.removeChannel(cardsChannel);
       supabase.removeChannel(settingsChannel);
       supabase.removeChannel(breaksChannel);

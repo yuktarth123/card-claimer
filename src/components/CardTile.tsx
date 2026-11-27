@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CURRENCY, CLAIM_DURATION_MINUTES, ITEM_TYPES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS } from "@/config";
 import type { Database } from "@/integrations/supabase/types";
-import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award } from "lucide-react";
+import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ClaimCountdown from "./ClaimCountdown";
 import { addDays, addMinutes, format, isPast } from "date-fns";
@@ -53,6 +53,26 @@ export function CardTile({ card, myClaims, onClaim, onUnclaim, disabled, isSaleL
     observer.observe(video);
     return () => observer.disconnect();
   }, [card.video_url]);
+
+  const handleShare = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+    const url = `${window.location.origin}${window.location.pathname}?card=${card.id}`;
+    const title = card.name;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text: `Check out ${title}`, url });
+        return;
+      }
+    } catch (err) {
+      if ((err as Error)?.name === "AbortError") return;
+    }
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copied!");
+    } catch {
+      toast.error("Couldn't copy link");
+    }
+  };
 
   const handlePlayClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -181,6 +201,7 @@ export function CardTile({ card, myClaims, onClaim, onUnclaim, disabled, isSaleL
     <>
       <Ring>
       <div
+        id={`card-${card.id}`}
         className={cn(
           "group relative overflow-hidden rounded-2xl gradient-card-bg border border-border shadow-card-pop animate-fade-in transition-all",
           soldOut && myTotalClaimed === 0 && "opacity-60 grayscale",
@@ -202,7 +223,8 @@ export function CardTile({ card, myClaims, onClaim, onUnclaim, disabled, isSaleL
                   loop
                   muted
                   playsInline
-                  preload="metadata"
+                  preload="none"
+                  poster={card.photo_url ?? undefined}
                   onPause={() => setIsVideoPlaying(false)}
                 />
                 {!isVideoPlaying && (
@@ -244,6 +266,14 @@ export function CardTile({ card, myClaims, onClaim, onUnclaim, disabled, isSaleL
               <Sparkles className="w-10 h-10" />
             </div>
           )}
+          <button
+            type="button"
+            onClick={handleShare}
+            aria-label={`Share ${card.name}`}
+            className="absolute bottom-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
+          >
+            <Share2 className="h-4 w-4" />
+          </button>
           {hasSlideshow && (
             <div className="absolute bottom-2 left-0 right-0 flex justify-center gap-1">
               {photoOnlyUrls.map((_, i) => (

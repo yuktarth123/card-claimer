@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Database } from "@/integrations/supabase/types";
 import { useBuyer } from "@/hooks/useBuyer";
@@ -33,21 +34,26 @@ export function useCategoryListing(itemType: ItemType) {
     let mounted = true;
 
     const fetchInitialData = async () => {
-      const { data: cardsData, error: cardsError } = await supabase
-        .from("cards")
-        .select("*")
-        .eq("item_type", itemType)
-        .order("created_at", { ascending: false });
-
-      if (mounted && cardsData) setCards(cardsData);
-      if (cardsError) console.error(`Error fetching ${itemType} cards:`, cardsError);
-
       const { data: claimsData, error: claimsError } = await supabase.rpc("get_my_claims", {
         _session_id: sessionId || "",
       });
 
       if (mounted && claimsData) setClaims(claimsData);
       if (claimsError) console.error("Error fetching claims:", claimsError);
+
+      // Sold-out listings are never shown, so don't download them (that was a
+      // growing chunk of every page load). The exceptions are cards this buyer
+      // currently holds a claim on -- claiming the last unit drops stock to 0
+      // but they still need the card for their cart.
+      let cardsQuery = supabase.from("cards").select("*").eq("item_type", itemType);
+      const heldIds = Array.from(new Set((claimsData ?? []).map((c) => c.card_id)));
+      cardsQuery = heldIds.length
+        ? cardsQuery.or(`quantity_available.gt.0,id.in.(${heldIds.join(",")})`)
+        : cardsQuery.gt("quantity_available", 0);
+      const { data: cardsData, error: cardsError } = await cardsQuery.order("created_at", { ascending: false });
+
+      if (mounted && cardsData) setCards(cardsData);
+      if (cardsError) console.error(`Error fetching ${itemType} cards:`, cardsError);
 
       const { data: settingsData, error: settingsError } = await supabase
         .from("app_settings")
@@ -136,7 +142,7 @@ export function useCategoryListing(itemType: ItemType) {
       });
     };
     sweep();
-    const interval = setInterval(sweep, 30_000);
+    const interval = setInterval(sweep, 60_000);
     return () => clearInterval(interval);
   }, []);
 
@@ -148,6 +154,36 @@ export function useCategoryListing(itemType: ItemType) {
     }
     return map;
   }, [claims]);
+
+  // Sold-out cards are hidden entirely, unless this buyer is holding a claim on
+  // one (so their pending claim stays visible/in the cart until they check out).
+  const visibleCards = useMemo(
+    () => cards.filter((c) => c.quantity_available > 0 || myClaimsByCard[c.id]?.length),
+    [cards, myClaimsByCard]
+  );
+
+  // Deep link support: ?card=<id> scrolls to and highlights that listing.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const sharedCardId = searchParams.get("card");
+  useEffect(() => {
+    if (!sharedCardId || loading) return;
+    const card = visibleCards.find((c) => c.id === sharedCardId);
+    if (!card) {
+      toast.info("That listing is no longer available.");
+    } else {
+      requestAnimationFrame(() => {
+        const el = document.getElementById(`card-${sharedCardId}`);
+        if (!el) return;
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("ring-4", "ring-primary");
+        setTimeout(() => el.classList.remove("ring-4", "ring-primary"), 3000);
+      });
+    }
+    const next = new URLSearchParams(searchParams);
+    next.delete("card");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharedCardId, loading]);
 
   const myPendingClaims = useMemo(() => claims.filter((c) => c.status === "claimed"), [claims]);
 
@@ -193,7 +229,7 @@ export function useCategoryListing(itemType: ItemType) {
   };
 
   return {
-    cards,
+    cards: visibleCards,
     claims,
     loading,
     isSaleLive,

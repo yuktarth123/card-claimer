@@ -185,7 +185,7 @@ const Admin = () => {
       });
     };
     sweep();
-    const interval = setInterval(sweep, 30_000);
+    const interval = setInterval(sweep, 60_000);
     return () => clearInterval(interval);
   }, []);
 

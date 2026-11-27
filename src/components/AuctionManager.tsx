@@ -285,7 +285,7 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
         return;
       }
       const path = `card-images/${Date.now()}-${Math.random().toString(36).slice(2)}.${preparedPhoto.name.split(".").pop() || "jpg"}`;
-      const { error: upErr } = await supabase.storage.from("card-images").upload(path, preparedPhoto, { cacheControl: "3600", upsert: false });
+      const { error: upErr } = await supabase.storage.from("card-images").upload(path, preparedPhoto, { cacheControl: "31536000", upsert: false });
       if (upErr) {
         toast.error("Photo upload failed");
         setPublishing(false);
@@ -296,7 +296,7 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
 
     if (videoFile) {
       const path = `card-videos/${Date.now()}-${Math.random().toString(36).slice(2)}.${videoFile.name.split(".").pop() || "mp4"}`;
-      const { error: upErr } = await supabase.storage.from("card-videos").upload(path, videoFile, { cacheControl: "3600", upsert: false });
+      const { error: upErr } = await supabase.storage.from("card-videos").upload(path, videoFile, { cacheControl: "31536000", upsert: false });
       if (upErr) {
         toast.error(isPayloadTooLargeError(upErr) ? "Video is too large (max 50MB)." : "Video upload failed");
         setPublishing(false);

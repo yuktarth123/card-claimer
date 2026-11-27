@@ -4,7 +4,7 @@ import { getDeviceInfo } from "@/lib/deviceInfo";
 
 const VISITOR_ID_KEY = "site_visitor_id"; // localStorage -- persists across sessions, identifies a returning browser
 const VISIT_ID_KEY = "site_visit_id"; // sessionStorage -- one per tab session, cleared on tab close
-const HEARTBEAT_INTERVAL_MS = 20_000;
+const HEARTBEAT_INTERVAL_MS = 60_000;
 
 function getOrCreateVisitorId(): string {
   let id = localStorage.getItem(VISITOR_ID_KEY);
