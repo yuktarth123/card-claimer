@@ -103,8 +103,10 @@ All colors MUST be HSL.
 }
 
 @layer base {
-  body.has-nav {
-    padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
+  @media (max-width: 767px) {
+    body.has-nav {
+      padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
+    }
   }
 }
 

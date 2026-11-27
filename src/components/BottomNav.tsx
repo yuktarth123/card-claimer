@@ -3,6 +3,8 @@ import { NavLink, useLocation } from "react-router-dom";
 import { Store, Gavel, PackageOpen, Trophy, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import AppLogo from "@/components/AppLogo";
+import { SELLER_NAME } from "@/config";
 
 interface Tab {
   to: string;
@@ -25,28 +27,87 @@ const TABS: Tab[] = [
 // Routes that render without the tab bar (admin tooling, embeddable chat).
 const HIDDEN_ON = [/^\/admin/, /^\/breaks\/[^/]+\/chat$/];
 
+const liveFetch: () => Promise<LiveFlags> = () =>
+  Promise.all([
+    supabase.from("auction_items").select("id", { count: "exact", head: true }).eq("status", "live"),
+    supabase.from("box_breaks").select("id", { count: "exact", head: true }).eq("status", "live"),
+  ]).then(
+    ([a, b]) => ({ auctions: (a.count ?? 0) > 0, breaks: (b.count ?? 0) > 0 }),
+    () => ({ auctions: false, breaks: false })
+  );
+
+type LiveFlags = { auctions: boolean; breaks?: boolean };
+let inflight: { path: string; p: Promise<LiveFlags> } | null = null;
+
 /**
  * One head-only count per live table, refetched on navigation. Deliberately no
- * realtime subscription: a nav bar on every page would multiply channels and
- * egress, and a dot that is at most one navigation stale is plenty.
+ * realtime subscription (a nav on every page would multiply channels and
+ * egress). The top nav and the bottom nav share one request per navigation.
  */
-function useLiveFlags(pathname: string) {
-  const [live, setLive] = useState({ auctions: false, breaks: false });
+function fetchLiveFlags(path: string): Promise<LiveFlags> {
+  if (inflight?.path === path) return inflight.p;
+  const p = liveFetch();
+  inflight = { path, p };
+  return p;
+}
+
+function useLiveFlags(pathname: string): LiveFlags {
+  const [live, setLive] = useState<LiveFlags>({ auctions: false, breaks: false });
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      supabase.from("auction_items").select("id", { count: "exact", head: true }).eq("status", "live"),
-      supabase.from("box_breaks").select("id", { count: "exact", head: true }).eq("status", "live"),
-    ])
-      .then(([a, b]) => {
-        if (!cancelled) setLive({ auctions: (a.count ?? 0) > 0, breaks: (b.count ?? 0) > 0 });
-      })
-      .catch(() => {});
+    fetchLiveFlags(pathname).then((flags) => {
+      if (!cancelled) setLive(flags);
+    });
     return () => {
       cancelled = true;
     };
   }, [pathname]);
   return live;
+}
+
+const isTabActive = (tab: Tab, pathname: string) =>
+  tab.to === "/"
+    ? pathname === "/" || tab.match.some((m) => pathname.startsWith(m))
+    : tab.match.some((m) => pathname.startsWith(m));
+
+/** Desktop/tablet-landscape top bar. Phones get <BottomNav /> instead. */
+export function TopNav() {
+  const { pathname } = useLocation();
+  const live = useLiveFlags(pathname);
+  if (HIDDEN_ON.some((re) => re.test(pathname))) return null;
+  return (
+    <header className="sticky top-0 z-50 hidden border-b border-border bg-background/95 backdrop-blur md:block">
+      <div className="container flex h-16 items-center gap-8">
+        <NavLink to="/" className="flex items-center gap-3">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg gradient-gold shadow-glow">
+            <AppLogo className="h-full w-full" alt={`${SELLER_NAME} Logo`} />
+          </div>
+          <span className="font-display text-base font-bold uppercase tracking-wide">{SELLER_NAME}</span>
+        </NavLink>
+        <nav aria-label="Primary" className="ml-auto flex items-center gap-1">
+          {TABS.map((tab) => {
+            const active = isTabActive(tab, pathname);
+            const showLive = tab.liveKey ? Boolean(live[tab.liveKey]) : false;
+            return (
+              <NavLink
+                key={tab.to}
+                to={tab.to}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "relative flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition-colors",
+                  active ? "bg-primary/15 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}
+              >
+                <tab.icon className="h-4 w-4" strokeWidth={active ? 2.4 : 2} />
+                {tab.label}
+                {showLive && <span aria-label="Live now" className="h-2 w-2 rounded-full bg-live motion-safe:animate-pulse" />}
+              </NavLink>
+            );
+          })}
+        </nav>
+      </div>
+    </header>
+  );
 }
 
 export function BottomNav() {
@@ -63,20 +124,17 @@ export function BottomNav() {
 
   if (hidden) return null;
 
-  const isActive = (tab: Tab) =>
-    tab.to === "/"
-      ? pathname === "/" || tab.match.some((m) => pathname.startsWith(m))
-      : tab.match.some((m) => pathname.startsWith(m));
+  const isActive = (tab: Tab) => isTabActive(tab, pathname);
 
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-50 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
     >
       <ul className="mx-auto flex h-[var(--nav-height)] max-w-2xl items-stretch">
         {TABS.map((tab) => {
           const active = isActive(tab);
-          const showLive = tab.liveKey ? live[tab.liveKey] : false;
+          const showLive = tab.liveKey ? Boolean(live[tab.liveKey]) : false;
           return (
             <li key={tab.to} className="flex-1">
               <NavLink

@@ -171,7 +171,7 @@ const Index = () => {
       <header className="relative overflow-hidden border-b border-border">
         <div className="absolute inset-0 gradient-hero opacity-30" />
         <div className="relative container py-5 md:py-12">
-          <div className="flex items-center justify-between gap-2 mb-2">
+          <div className="flex items-center justify-between gap-2 mb-2 md:hidden">
             <div className="flex items-center gap-2">
               <div className="w-10 h-10 rounded-xl gradient-gold flex items-center justify-center shadow-glow shrink-0">
                 <AppLogo className="w-full h-full" alt={`${SELLER_NAME} Logo`} />
@@ -219,7 +219,7 @@ const Index = () => {
         <PromoBar className="mb-6" />
 
         <h2 className="text-lg font-bold mb-3">Shop by category</h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
           {CATEGORY_ORDER.map((itemType) => {
             const meta = CATEGORY_META[itemType];
             const counts = countsByType[itemType] ?? { available: 0, total: 0 };

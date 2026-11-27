@@ -242,7 +242,7 @@ const LiveBreak = () => {
             them into a video-top-left + chat-right-sidebar + slots-bottom
             grid on desktop via normal auto-placement. */}
         <div className="grid lg:grid-cols-3 gap-4 items-start">
-          <div className="lg:col-span-2 sticky top-2 z-10">
+          <div className="lg:col-span-2 sticky top-2 md:top-20 z-10">
             {breakRow.youtube_video_id ? (
               <iframe
                 className="w-full aspect-video rounded-2xl border border-border shadow-lg"
@@ -258,7 +258,7 @@ const LiveBreak = () => {
             )}
           </div>
 
-          <div className="lg:row-span-2 h-[420px] lg:h-[calc(100vh-6rem)] lg:sticky lg:top-2">
+          <div className="lg:row-span-2 h-[420px] lg:h-[calc(100vh-7rem)] lg:sticky lg:top-20">
             <LiveChat breakId={breakRow.id} displayName={name} />
           </div>
 

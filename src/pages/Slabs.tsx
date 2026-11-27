@@ -107,7 +107,7 @@ const Slabs = () => {
             >
               <ChevronLeft className="w-4 h-4" /> Back to Store
             </Link>
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-2 md:hidden">
               <div className="w-8 h-8 rounded-lg gradient-gold flex items-center justify-center shadow-glow">
                 <AppLogo className="w-full h-full" alt={`${SELLER_NAME} Logo`} />
               </div>

@@ -16,7 +16,7 @@ import LiveBreak from "./pages/LiveBreak.tsx";
 import LiveBreakChat from "./pages/LiveBreakChat.tsx";
 import Bidding from "./pages/Bidding.tsx";
 import { AnalyticsTracker } from "./components/AnalyticsTracker.tsx";
-import { BottomNav } from "./components/BottomNav.tsx";
+import { BottomNav, TopNav } from "./components/BottomNav.tsx";
 
 const queryClient = new QueryClient();
 
@@ -27,6 +27,7 @@ const App = () => (
       <Sonner />
       <AnalyticsTracker />
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <TopNav />
         <Routes>
           <Route path="/" element={<Index />} />
           <Route path="/admin" element={<Admin />} />

@@ -83,10 +83,10 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       <SheetTrigger asChild>
         <button
           disabled={myClaims.length === 0}
-          className="fixed inset-x-0 z-40 bottom-[calc(var(--nav-height)+env(safe-area-inset-bottom))] border-t border-primary/30 bg-card shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)] active:scale-[0.99] transition-transform disabled:hidden"
+          className="fixed inset-x-0 z-40 bottom-[calc(var(--nav-height)+env(safe-area-inset-bottom))] border-t border-primary/30 bg-card shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)] active:scale-[0.99] transition-transform disabled:hidden md:inset-x-auto md:right-6 md:bottom-6 md:w-[400px] md:rounded-2xl md:border md:border-primary/40 md:shadow-2xl"
           aria-label="Open cart"
         >
-          <div className="container flex items-center gap-3 py-3">
+          <div className="container flex items-center gap-3 py-3 md:max-w-none md:px-4">
             <div className="relative">
               <div className="w-11 h-11 rounded-xl gradient-gold flex items-center justify-center shadow-glow">
                 <ShoppingBag className="w-5 h-5 text-primary-foreground" />

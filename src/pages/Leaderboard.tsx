@@ -72,10 +72,11 @@ const Leaderboard = () => {
       setMonthly((settingsData as MonthlyPrize | null) ?? null);
       const monthlyEnabled = (settingsData as MonthlyPrize | null)?.monthly_leaderboard_enabled ?? true;
 
-      // Default: active sale → most recent past sale → monthly (if enabled) → first sale
+      // Default: this month's board (if the admin has it enabled) → live sale →
+      // most recent past sale.
       const active = list.find((s) => !s.ended_at);
       const fallback = list[0];
-      setView(active?.id ?? fallback?.id ?? (monthlyEnabled ? MONTHLY : ""));
+      setView(monthlyEnabled ? MONTHLY : active?.id ?? fallback?.id ?? "");
       setLoading(false);
     })();
     return () => {
@@ -158,17 +159,17 @@ const Leaderboard = () => {
             </div>
             {!loading && (
               <Select value={view} onValueChange={setView}>
-                <SelectTrigger className="w-full sm:w-[220px]">
+                <SelectTrigger className="w-full sm:w-[280px]">
                   <SelectValue placeholder="Choose leaderboard" />
                 </SelectTrigger>
                 <SelectContent>
+                  {monthlyEnabled && (
+                    <SelectItem value={MONTHLY}>📅 This month ({monthLabel})</SelectItem>
+                  )}
                   {activeSale && (
                     <SelectItem value={activeSale.id}>
                       🔴 {activeSale.name} (live)
                     </SelectItem>
-                  )}
-                  {monthlyEnabled && (
-                    <SelectItem value={MONTHLY}>📅 This month ({monthLabel})</SelectItem>
                   )}
                   {sales
                     .filter((s) => s.ended_at)

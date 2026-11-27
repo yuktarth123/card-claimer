@@ -151,7 +151,7 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
       className={cn(
         "gradient-card-bg border-border overflow-hidden flex flex-col transition-shadow",
         compact && "flex-row opacity-90",
-        featured && !compact && "sm:flex-row sm:col-span-2 lg:col-span-3",
+        featured && !compact && "sm:flex-row sm:col-span-2 lg:col-span-3 lg:min-h-[440px]",
         status === "live" && !isMine && !outbid && "border-primary/40",
         status === "live" && isMine && "border-success/60 shadow-claim",
         status === "live" && outbid && "border-warning/70",
@@ -161,7 +161,7 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
         className={cn(
           "relative bg-muted flex items-center justify-center overflow-hidden",
           compact ? "w-24 shrink-0 self-stretch min-h-[96px]" : "aspect-[4/3]",
-          featured && !compact && "sm:w-1/2 sm:aspect-auto sm:min-h-[320px]",
+          featured && !compact && "sm:w-1/2 sm:aspect-auto sm:min-h-[320px] lg:min-h-0 lg:[&>img]:absolute lg:[&>img]:inset-0 lg:[&>img]:h-full",
         )}
       >
         {item.video_url && !compact ? (

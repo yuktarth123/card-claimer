@@ -53,7 +53,7 @@ const BoxBreaks = () => {
       <header className="relative overflow-hidden border-b border-border">
         <div className="absolute inset-0 gradient-hero opacity-30" />
         <div className="relative container py-5 md:py-10">
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex items-center gap-2 mb-2 md:hidden">
             <div className="w-10 h-10 rounded-xl gradient-gold flex items-center justify-center shadow-glow">
               <AppLogo className="w-full h-full" alt={`${SELLER_NAME} Logo`} />
             </div>
