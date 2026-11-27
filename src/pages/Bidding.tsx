@@ -7,8 +7,8 @@ import { AuctionCard } from "@/components/AuctionCard";
 import { PushOptIn } from "@/components/PushOptIn";
 import { effectiveAuctionStatus } from "@/lib/auction";
 import { SELLER_NAME, BID_DISCLAIMER } from "@/config";
-import { Link, useSearchParams } from "react-router-dom";
-import { Gavel, ShieldAlert, Zap, ArrowLeft } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Gavel, ShieldAlert, Zap } from "lucide-react";
 import AppLogo from "@/components/AppLogo";
 import { toast } from "sonner";
 
@@ -165,21 +165,18 @@ const Bidding = () => {
 
       <header className="relative overflow-hidden border-b border-border">
         <div className="absolute inset-0 gradient-hero opacity-30" />
-        <div className="relative container py-8 md:py-12">
+        <div className="relative container py-5 md:py-12">
           <div className="flex items-center gap-2 mb-2">
             <div className="w-10 h-10 rounded-xl gradient-gold flex items-center justify-center shadow-glow">
               <AppLogo className="w-full h-full" alt={`${SELLER_NAME} Logo`} />
             </div>
             <span className="font-display font-bold tracking-wide text-base uppercase text-foreground">{SELLER_NAME}</span>
-            <Link to="/" className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-muted border border-border text-sm font-semibold hover:bg-muted/70 transition">
-              <ArrowLeft className="w-4 h-4" /> Back to sale
-            </Link>
           </div>
-          <h1 className="text-3xl md:text-5xl font-black text-balance">
+          <h1 className="text-2xl md:text-5xl font-black text-balance">
             Live <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">Bidding</span>
           </h1>
-          <p className="text-muted-foreground mt-2 max-w-xl">
-            Bid ₹100 at a time, or set your own amount. Highest bid when the clock hits zero wins.
+          <p className="text-muted-foreground mt-1.5 max-w-xl text-sm md:text-base">
+            Highest bid when the clock hits zero wins.
           </p>
           {name && (
             <div className="flex flex-wrap items-center gap-2 mt-4">
@@ -194,11 +191,15 @@ const Bidding = () => {
         </div>
       </header>
 
-      <main className="container py-6 space-y-8">
-        <div className="flex items-start gap-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-sm text-amber-200">
-          <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
-          <p>{BID_DISCLAIMER}</p>
-        </div>
+      <main className="container py-5 space-y-6">
+        <details className="group rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-foreground">
+          <summary className="flex cursor-pointer list-none items-center gap-2.5 font-semibold min-h-[24px]">
+            <ShieldAlert className="w-4 h-4 shrink-0 text-warning" />
+            Bid responsibly — a bid is a commitment to pay
+            <span className="ml-auto text-xs text-muted-foreground group-open:hidden">Details</span>
+          </summary>
+          <p className="mt-2 text-muted-foreground">{BID_DISCLAIMER}</p>
+        </details>
 
         {loading ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -214,10 +215,11 @@ const Bidding = () => {
         ) : (
           <>
             {live.length > 0 && (
-              <Section title={`Live Now (${live.length})`}>
-                {live.map((item) => (
+              <Section title={`Live Now (${live.length})`} live>
+                {live.map((item, i) => (
                   <AuctionCard
                     key={item.id}
+                    featured={i === 0}
                     item={item}
                     sessionId={sessionId}
                     buyerName={name}
@@ -262,10 +264,13 @@ const Bidding = () => {
   );
 };
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children, live = false }: { title: string; children: React.ReactNode; live?: boolean }) {
   return (
     <div>
-      <h2 className="text-lg font-bold mb-3">{title}</h2>
+      <h2 className="text-lg font-bold mb-3 flex items-center gap-2">
+        {live && <span className="w-2.5 h-2.5 rounded-full bg-live motion-safe:animate-pulse" />}
+        {title}
+      </h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{children}</div>
     </div>
   );

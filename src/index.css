@@ -9,24 +9,24 @@ All colors MUST be HSL.
 @layer base {
   :root {
     /* Pokémon TCG dark theme */
-    --background: 240 25% 7%;
+    --background: 224 38% 6%;
     --foreground: 0 0% 98%;
 
-    --card: 240 22% 11%;
+    --card: 224 30% 10%;
     --card-foreground: 0 0% 98%;
 
-    --popover: 240 22% 11%;
+    --popover: 224 30% 10%;
     --popover-foreground: 0 0% 98%;
 
     --primary: 48 96% 53%;
-    --primary-foreground: 240 30% 10%;
+    --primary-foreground: 224 40% 8%;
     --primary-glow: 48 100% 65%;
 
-    --secondary: 220 90% 56%;
-    --secondary-foreground: 0 0% 100%;
+    --secondary: 189 95% 48%;
+    --secondary-foreground: 224 40% 8%;
 
-    --muted: 240 15% 18%;
-    --muted-foreground: 240 5% 65%;
+    --muted: 224 22% 16%;
+    --muted-foreground: 222 14% 72%;
 
     --accent: 350 85% 55%;
     --accent-foreground: 0 0% 100%;
@@ -34,19 +34,27 @@ All colors MUST be HSL.
     --success: 142 70% 45%;
     --success-foreground: 0 0% 100%;
 
+    /* Semantic roles: gold = the one primary action, orange-red = urgency
+       (timers about to run out), red = LIVE / outbid, cyan = secondary info. */
+    --warning: 18 95% 56%;
+    --warning-foreground: 224 40% 8%;
+    --live: 0 84% 60%;
+    --live-foreground: 0 0% 100%;
+    --nav-height: 4rem;
+
     --destructive: 0 84% 60%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 240 15% 20%;
-    --input: 240 15% 18%;
+    --border: 224 20% 19%;
+    --input: 224 22% 16%;
     --ring: 48 96% 53%;
 
     --radius: 0.875rem;
 
-    --gradient-hero: linear-gradient(135deg, hsl(220 90% 56%) 0%, hsl(280 80% 55%) 50%, hsl(350 85% 55%) 100%);
+    --gradient-hero: linear-gradient(135deg, hsl(224 70% 30%) 0%, hsl(224 55% 18%) 55%, hsl(40 75% 28%) 100%);
     --gradient-gold: linear-gradient(135deg, hsl(48 96% 53%), hsl(38 100% 60%));
-    --gradient-card: linear-gradient(160deg, hsl(240 22% 13%), hsl(240 25% 9%));
-    --shadow-glow: 0 0 40px hsl(48 96% 53% / 0.35);
+    --gradient-card: linear-gradient(160deg, hsl(224 30% 12%), hsl(224 34% 8%));
+    --shadow-glow: 0 0 28px hsl(48 96% 53% / 0.28);
     --shadow-card: 0 12px 32px -12px hsl(240 50% 3% / 0.6);
     --shadow-claim: 0 0 30px hsl(142 70% 45% / 0.5);
 
@@ -87,10 +95,16 @@ All colors MUST be HSL.
     background-image:
       radial-gradient(circle at 15% 10%, hsl(220 90% 56% / 0.12), transparent 45%),
       radial-gradient(circle at 85% 90%, hsl(350 85% 55% / 0.10), transparent 45%),
-      linear-gradient(hsl(240 25% 7% / 0.88), hsl(240 25% 7% / 0.88)),
+      linear-gradient(hsl(224 38% 6% / 0.94), hsl(224 38% 6% / 0.94)),
       url('/bg-pattern.jpg');
     background-repeat: no-repeat, no-repeat, no-repeat, repeat;
     background-size: auto, auto, auto, 700px;
+  }
+}
+
+@layer base {
+  body.has-nav {
+    padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom));
   }
 }
 
@@ -101,6 +115,9 @@ All colors MUST be HSL.
   .shadow-glow { box-shadow: var(--shadow-glow); }
   .shadow-card-pop { box-shadow: var(--shadow-card); }
   .shadow-claim { box-shadow: var(--shadow-claim); }
+  .gradient-primary { background: var(--gradient-gold); }
+  .shadow-live { box-shadow: 0 0 0 1px hsl(var(--live) / 0.5), 0 0 22px hsl(var(--live) / 0.25); }
+  .pb-nav { padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom) + 1rem); }
   .text-balance { text-wrap: balance; }
   .slab-ring-gold { background: var(--gradient-slab-gold); background-size: 200% 200%; box-shadow: var(--shadow-slab-gold); }
   .slab-ring-holo { background: var(--gradient-slab-holo); background-size: 200% 200%; box-shadow: var(--shadow-slab-holo); }

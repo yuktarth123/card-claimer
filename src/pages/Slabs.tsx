@@ -98,7 +98,7 @@ const Slabs = () => {
 
       <header className="relative overflow-hidden border-b border-border">
         <div className="absolute inset-0 gradient-hero opacity-20" />
-        <div className="relative container py-8 md:py-12">
+        <div className="relative container py-5 md:py-10">
           <div className="flex items-center gap-3 mb-4">
             <Link
               to="/"
@@ -113,11 +113,11 @@ const Slabs = () => {
               <span className="font-display font-bold text-sm uppercase">{SELLER_NAME}</span>
             </div>
           </div>
-          <h1 className="text-3xl md:text-5xl font-black text-balance flex items-center gap-3">
-            <meta.icon className="w-8 h-8 md:w-10 md:h-10 text-amber-400" />
+          <h1 className="text-2xl md:text-5xl font-black text-balance flex items-center gap-3">
+            <meta.icon className="w-8 h-8 md:w-10 md:h-10 text-primary" />
             The Slab Vault
           </h1>
-          <p className="text-muted-foreground mt-2 max-w-xl">{meta.description}</p>
+          <p className="text-muted-foreground mt-2 max-w-xl text-sm md:text-base">{meta.description}</p>
         </div>
       </header>
 

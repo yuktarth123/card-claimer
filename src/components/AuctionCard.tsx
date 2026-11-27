@@ -1,11 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Database } from "@/integrations/supabase/types";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Gavel, Loader2, Trophy, Clock, ImageOff, Zap, Share2 } from "lucide-react";
+import { Gavel, Loader2, Trophy, Clock, ImageOff, Zap, Share2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { CURRENCY } from "@/config";
 import { cn } from "@/lib/utils";
 import { effectiveAuctionStatus, nextMinBid, formatCountdown } from "@/lib/auction";
@@ -20,13 +20,24 @@ interface Props {
   /** The linked card's current sale price -- undefined/null when this
    * auction isn't sourced from an existing card (no price to anchor to). */
   buyNowPrice?: number | null;
+  /** Hero treatment for the top live auction: side-by-side on wider screens. */
+  featured?: boolean;
 }
 
-export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPrice }: Props) {
+// Bid chips are multiples of the item's own increment. Chip 1 is the minimum
+// bid; each later chip raises it by another increment step.
+const CHIP_STEPS = [1, 2, 5, 10];
+// Last stretch of an auction: timer switches to the urgency colour.
+const URGENT_MS = 5 * 60 * 1000;
+const CRITICAL_MS = 60 * 1000;
+
+export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPrice, featured = false }: Props) {
   const [now, setNow] = useState(Date.now());
   const [customAmount, setCustomAmount] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [buyingNow, setBuyingNow] = useState(false);
+  const [chipStep, setChipStep] = useState(1);
+  const [outbid, setOutbid] = useState(false);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000);
@@ -36,6 +47,26 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
   const status = effectiveAuctionStatus(item, now);
   const minBid = nextMinBid(item);
   const isMine = !!item.current_bid_session_id && item.current_bid_session_id === sessionId;
+  const increment = Number(item.bid_increment);
+  const chipAmount = minBid + (chipStep - 1) * increment;
+  const msLeft = new Date(item.end_time).getTime() - now;
+  const urgency = status === "live" ? (msLeft <= CRITICAL_MS ? "critical" : msLeft <= URGENT_MS ? "urgent" : "none") : "none";
+
+  // Client-side outbid detection: we were the high bidder on the previous
+  // render and someone else is now. Only works while the page is open (push
+  // notifications cover the rest). Reset once we take the lead back.
+  const wasMine = useRef(false);
+  useEffect(() => {
+    if (wasMine.current && !isMine && status === "live") {
+      setOutbid(true);
+      toast.warning(`You were outbid on ${item.title}`, {
+        description: `${item.current_bid_name ?? "Someone"} is now at ${CURRENCY}${Number(item.current_bid).toFixed(0)}.`,
+      });
+    }
+    if (isMine) setOutbid(false);
+    wasMine.current = isMine;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMine, item.current_bid]);
 
   const submitBid = async (amount: number) => {
     if (!buyerName) return;
@@ -57,6 +88,7 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
     } else {
       toast.success(`Bid placed: ${CURRENCY}${amount.toFixed(0)}!`);
       setCustomAmount("");
+      setChipStep(1);
     }
   };
 
@@ -105,14 +137,23 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
 
   const statusBadge = {
     scheduled: <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-secondary text-secondary-foreground">UPCOMING</span>,
-    live: <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-success text-success-foreground animate-pulse">● LIVE</span>,
+    live: <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-live text-live-foreground motion-safe:animate-pulse">● LIVE</span>,
     ended: <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-muted text-muted-foreground">ENDED</span>,
     cancelled: <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-destructive/20 text-destructive">CANCELLED</span>,
   }[status];
 
   return (
-    <Card id={`auction-${item.id}`} className="gradient-card-bg border-border overflow-hidden flex flex-col transition-shadow">
-      <div className="relative aspect-[4/3] bg-muted flex items-center justify-center">
+    <Card
+      id={`auction-${item.id}`}
+      className={cn(
+        "gradient-card-bg border-border overflow-hidden flex flex-col transition-shadow",
+        featured && "sm:flex-row sm:col-span-2 lg:col-span-3",
+        status === "live" && !isMine && !outbid && "border-primary/40",
+        status === "live" && isMine && "border-success/60 shadow-claim",
+        status === "live" && outbid && "border-warning/70",
+      )}
+    >
+      <div className={cn("relative aspect-[4/3] bg-muted flex items-center justify-center", featured && "sm:w-1/2 sm:aspect-auto sm:min-h-[320px]")}>
         {item.video_url ? (
           // preload="none" + controls -- video only starts fetching once the
           // buyer taps play, instead of every card in the grid streaming its
@@ -142,16 +183,23 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
           <Share2 className="h-4 w-4" />
         </button>
         {status !== "ended" && status !== "cancelled" && (
-          <div className="absolute bottom-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full bg-background/80 backdrop-blur text-xs font-semibold">
+          <div
+            className={cn(
+              "absolute bottom-2 right-2 flex items-center gap-1 px-2 py-1 rounded-full backdrop-blur text-xs font-semibold tabular-nums",
+              urgency === "none" && "bg-background/80",
+              urgency === "urgent" && "bg-warning text-warning-foreground",
+              urgency === "critical" && "bg-warning text-warning-foreground motion-safe:animate-pulse",
+            )}
+          >
             <Clock className="w-3 h-3" />
             {status === "scheduled" ? `Starts in ${formatCountdown(new Date(item.start_time).getTime() - now)}` : formatCountdown(new Date(item.end_time).getTime() - now)}
           </div>
         )}
       </div>
 
-      <CardContent className="p-3 flex-1 flex flex-col gap-2">
+      <CardContent className={cn("p-3 flex-1 flex flex-col gap-2", featured && "sm:p-5 sm:gap-3 sm:justify-center")}>
         <div>
-          <p className="font-bold truncate">{item.title}</p>
+          <p className={cn("font-bold truncate", featured && "sm:text-xl")}>{item.title}</p>
           {item.description && <p className="text-xs text-muted-foreground line-clamp-2">{item.description}</p>}
         </div>
 
@@ -189,13 +237,21 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
           ) : (
             <>
               <p className="text-xs text-muted-foreground">{item.current_bid != null ? "Current bid" : "Starting bid"}</p>
-              <p className="text-xl font-black text-primary">
+              <p className={cn("font-black text-primary tabular-nums", featured ? "text-3xl" : "text-2xl")}>
                 {CURRENCY}{Number(item.current_bid ?? item.starting_price).toFixed(0)}
               </p>
-              {item.current_bid_name && (
-                <p className={cn("text-xs font-semibold", isMine ? "text-success" : "text-foreground")}>
-                  {isMine ? "You're winning! 🎉" : `${item.current_bid_name} is winning`}
+              {status === "live" && isMine && (
+                <p className="flex items-center gap-1 text-xs font-bold text-success">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> You&apos;re the highest bidder
                 </p>
+              )}
+              {status === "live" && outbid && !isMine && (
+                <p className="flex items-center gap-1 text-xs font-bold text-warning">
+                  <AlertTriangle className="w-3.5 h-3.5" /> You&apos;ve been outbid by {item.current_bid_name}
+                </p>
+              )}
+              {item.current_bid_name && !isMine && !outbid && (
+                <p className="text-xs font-semibold text-foreground">{item.current_bid_name} is winning</p>
               )}
               <p className="text-[11px] text-muted-foreground">{item.bid_count} bid{item.bid_count === 1 ? "" : "s"}</p>
             </>
@@ -206,8 +262,7 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
           <div className="space-y-1.5 mt-auto pt-1">
             {canBuyNow && (
               <Button
-                size="sm"
-                className="w-full bg-success hover:bg-success/90 text-success-foreground font-bold"
+                className="w-full h-11 bg-success hover:bg-success/90 text-success-foreground font-bold"
                 disabled={buyingNow || !buyerName}
                 onClick={buyNow}
               >
@@ -215,14 +270,33 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
                 Buy Now {CURRENCY}{buyNowPrice!.toFixed(0)}
               </Button>
             )}
+            <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Bid amount">
+              {CHIP_STEPS.map((step) => (
+                <button
+                  key={step}
+                  type="button"
+                  role="radio"
+                  aria-checked={chipStep === step}
+                  disabled={submitting || !buyerName || isMine}
+                  onClick={() => setChipStep(step)}
+                  className={cn(
+                    "min-h-[40px] rounded-lg border text-xs font-bold tabular-nums transition-colors disabled:opacity-50",
+                    chipStep === step
+                      ? "border-primary bg-primary/15 text-primary"
+                      : "border-border bg-muted/50 text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {step === 1 ? "Min" : `+${CURRENCY}${(step - 1) * increment}`}
+                </button>
+              ))}
+            </div>
             <Button
-              size="sm"
-              className="w-full gradient-gold text-primary-foreground font-bold"
-              disabled={submitting || !buyerName}
-              onClick={() => submitBid(minBid)}
+              className={cn("w-full font-bold h-11", isMine ? "bg-success/20 text-success hover:bg-success/20" : "gradient-primary text-primary-foreground")}
+              disabled={submitting || !buyerName || isMine}
+              onClick={() => submitBid(chipAmount)}
             >
-              {submitting ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <Gavel className="w-3.5 h-3.5 mr-1.5" />}
-              Bid {CURRENCY}{minBid.toFixed(0)}
+              {submitting ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : isMine ? <CheckCircle2 className="w-4 h-4 mr-1.5" /> : <Gavel className="w-4 h-4 mr-1.5" />}
+              {isMine ? "You're winning" : `Place bid ${CURRENCY}${chipAmount.toFixed(0)}`}
             </Button>
             <div className="flex gap-1.5">
               <Input

@@ -1,6 +1,6 @@
 # Yanks TCG UI Revamp Plan
 
-Status: **plan only**. No code changed, nothing committed, pushed or deployed.
+Status: phases 1, 2, 3 (partial), 4 (badges), 5 and 6 (sheet side) implemented on branch `ccr-e8a97846-8ai3s1`; box breaks, leaderboard and desktop polish still to do. Colour decision: gold stays primary (see below), cyan is a secondary accent, orange-red = urgency, red = live.
 Target: the mockups (dark navy + cyan, bottom tab bar, claim card, live auction card, cart sheet), adapted to what the app actually does.
 
 ## 1. What exists today

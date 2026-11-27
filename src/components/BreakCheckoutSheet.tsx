@@ -1,3 +1,4 @@
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription, SheetFooter } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { ShoppingBag, MessageCircle, X, AlertTriangle } from "lucide-react";
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export function BreakCheckoutSheet({ breakRow, myClaims, buyerName, onUnclaim, onFinalized }: Props) {
+  const isMobile = useIsMobile();
   const { sessionId } = useBuyer();
 
   const sortedSlots = useMemo(() => [...myClaims].sort((a, b) => a.slot_number - b.slot_number), [myClaims]);
@@ -48,7 +50,7 @@ export function BreakCheckoutSheet({ breakRow, myClaims, buyerName, onUnclaim, o
       <SheetTrigger asChild>
         <button
           disabled={myClaims.length === 0}
-          className="fixed bottom-0 inset-x-0 z-40 border-t border-border bg-card/95 backdrop-blur-md shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)] pb-[env(safe-area-inset-bottom)] active:scale-[0.99] transition-transform disabled:cursor-not-allowed"
+          className="fixed inset-x-0 z-40 bottom-[calc(var(--nav-height)+env(safe-area-inset-bottom))] border-t border-primary/30 bg-card/95 backdrop-blur-md shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)] active:scale-[0.99] transition-transform disabled:hidden"
           aria-label="Open slot cart"
         >
           <div className="container flex items-center gap-3 py-3">
@@ -92,7 +94,10 @@ export function BreakCheckoutSheet({ breakRow, myClaims, buyerName, onUnclaim, o
           </div>
         </button>
       </SheetTrigger>
-      <SheetContent side="right" className="w-full sm:max-w-md flex flex-col">
+      <SheetContent
+        side={isMobile ? "bottom" : "right"}
+        className="w-full sm:max-w-md flex flex-col max-h-[90dvh] rounded-t-2xl sm:max-h-none sm:rounded-none pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+      >
         <SheetHeader>
           <SheetTitle>Your Slots</SheetTitle>
           <SheetDescription asChild>

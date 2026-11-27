@@ -170,8 +170,8 @@ const Index = () => {
       {/* Hero */}
       <header className="relative overflow-hidden border-b border-border">
         <div className="absolute inset-0 gradient-hero opacity-30" />
-        <div className="relative container py-8 md:py-12">
-          <div className="flex items-center justify-between gap-2 mb-3">
+        <div className="relative container py-5 md:py-12">
+          <div className="flex items-center justify-between gap-2 mb-2">
             <div className="flex items-center gap-2">
               <div className="w-10 h-10 rounded-xl gradient-gold flex items-center justify-center shadow-glow shrink-0">
                 <AppLogo className="w-full h-full" alt={`${SELLER_NAME} Logo`} />
@@ -180,42 +180,19 @@ const Index = () => {
                 {SELLER_NAME}
               </span>
             </div>
-            <div className="flex items-center gap-2">
-              <Link
-                to="/breaks"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/15 border border-primary/30 text-sm font-semibold text-primary hover:bg-primary/25 transition"
-              >
-                <PackageOpen className="w-4 h-4" /> <span className="hidden sm:inline">Box Breaks</span>
-              </Link>
-              <Link
-                to="/bidding"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-accent/15 border border-accent/30 text-sm font-semibold text-accent hover:bg-accent/25 transition"
-              >
-                <Gavel className="w-4 h-4" /> <span className="hidden sm:inline">Bidding</span>
-              </Link>
-              <Link
-                to="/leaderboard"
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/15 border border-primary/30 text-sm font-semibold text-primary hover:bg-primary/25 transition"
-              >
-                <Trophy className="w-4 h-4" /> <span className="hidden sm:inline">Leaderboard</span>
-              </Link>
-            </div>
           </div>
-          <h1 className="text-3xl md:text-5xl font-black text-balance">
+          <h1 className="text-2xl md:text-5xl font-black text-balance">
             Pokémon Cards <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">Live Sale</span>
           </h1>
-          <p className="text-muted-foreground mt-2 max-w-xl">
+          <p className="text-muted-foreground mt-1.5 max-w-xl text-sm md:text-base">
             {isSaleLive
-              ? "Claim as many units as you want — first come, first served while stock lasts."
+              ? "First come, first served while stock lasts."
               : "Get ready! Preview the cards now, the live sale starts soon."}
           </p>
-          <div className="flex flex-wrap items-center gap-2 mt-5">
+          <div className="flex flex-wrap items-center gap-2 mt-4">
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-success/15 border border-success/30">
               <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
               <span className="text-sm font-semibold text-success">{availableCount} listings in stock</span>
-            </div>
-            <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/15 border border-primary/30">
-              <span className="text-sm font-semibold text-primary">Total Listed: {CURRENCY}{totalListedValue.toFixed(0)}</span>
             </div>
             {!isSaleLive && saleStartTime && (
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/15 border border-primary/30">
@@ -250,14 +227,14 @@ const Index = () => {
               <Link
                 key={itemType}
                 to={meta.route}
-                className="group flex flex-col gap-3 rounded-2xl border border-border bg-card p-5 hover:border-primary/50 hover:shadow-glow transition"
+                className="group flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5 hover:border-primary/50 hover:shadow-glow transition"
               >
                 <div className="w-12 h-12 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center group-hover:bg-primary/25 transition">
                   <meta.icon className="w-6 h-6 text-primary" />
                 </div>
                 <div>
                   <p className="font-display font-bold text-lg">{meta.label}</p>
-                  <p className="text-sm text-muted-foreground mt-1">{meta.description}</p>
+                  <p className="hidden sm:block text-sm text-muted-foreground mt-1">{meta.description}</p>
                 </div>
                 <div className="mt-auto flex items-center gap-2 pt-2">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success/15 border border-success/30 text-xs font-semibold text-success">
@@ -271,14 +248,14 @@ const Index = () => {
 
           <Link
             to="/breaks"
-            className="group flex flex-col gap-3 rounded-2xl border border-border bg-card p-5 hover:border-primary/50 hover:shadow-glow transition"
+            className="group flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5 hover:border-primary/50 hover:shadow-glow transition"
           >
             <div className="w-12 h-12 rounded-xl bg-primary/15 border border-primary/30 flex items-center justify-center group-hover:bg-primary/25 transition">
               <PackageOpen className="w-6 h-6 text-primary" />
             </div>
             <div>
               <p className="font-display font-bold text-lg">Box Breaks</p>
-              <p className="text-sm text-muted-foreground mt-1">Live-streamed pack breaks — claim a numbered slot and watch it opened live.</p>
+              <p className="hidden sm:block text-sm text-muted-foreground mt-1">Live-streamed pack breaks — claim a numbered slot and watch it opened live.</p>
             </div>
             <div className="mt-auto flex items-center gap-2 pt-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success/15 border border-success/30 text-xs font-semibold text-success">
@@ -290,14 +267,14 @@ const Index = () => {
 
           <Link
             to="/bidding"
-            className="group flex flex-col gap-3 rounded-2xl border border-border bg-card p-5 hover:border-accent/50 hover:shadow-glow transition"
+            className="group flex flex-col gap-3 rounded-2xl border border-border bg-card p-4 sm:p-5 hover:border-accent/50 hover:shadow-glow transition"
           >
             <div className="w-12 h-12 rounded-xl bg-accent/15 border border-accent/30 flex items-center justify-center group-hover:bg-accent/25 transition">
               <Gavel className="w-6 h-6 text-accent" />
             </div>
             <div>
               <p className="font-display font-bold text-lg">Bidding</p>
-              <p className="text-sm text-muted-foreground mt-1">Bid on featured cards — highest bid when the timer ends wins.</p>
+              <p className="hidden sm:block text-sm text-muted-foreground mt-1">Bid on featured cards — highest bid when the timer ends wins.</p>
             </div>
             <div className="mt-auto flex items-center gap-2 pt-2">
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success/15 border border-success/30 text-xs font-semibold text-success">
