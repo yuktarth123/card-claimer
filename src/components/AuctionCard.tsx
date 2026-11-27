@@ -38,6 +38,7 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
   const [buyingNow, setBuyingNow] = useState(false);
   const [chipStep, setChipStep] = useState(1);
   const [outbid, setOutbid] = useState(false);
+  const [imgFailed, setImgFailed] = useState(false);
 
   useEffect(() => {
     const interval = setInterval(() => setNow(Date.now()), 1000);
@@ -45,6 +46,8 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
   }, []);
 
   const status = effectiveAuctionStatus(item, now);
+  // Finished auctions collapse to a slim row: the result is all anyone wants.
+  const compact = status === "ended" || status === "cancelled";
   const minBid = nextMinBid(item);
   const isMine = !!item.current_bid_session_id && item.current_bid_session_id === sessionId;
   const increment = Number(item.bid_increment);
@@ -147,14 +150,21 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
       id={`auction-${item.id}`}
       className={cn(
         "gradient-card-bg border-border overflow-hidden flex flex-col transition-shadow",
-        featured && "sm:flex-row sm:col-span-2 lg:col-span-3",
+        compact && "flex-row opacity-90",
+        featured && !compact && "sm:flex-row sm:col-span-2 lg:col-span-3",
         status === "live" && !isMine && !outbid && "border-primary/40",
         status === "live" && isMine && "border-success/60 shadow-claim",
         status === "live" && outbid && "border-warning/70",
       )}
     >
-      <div className={cn("relative aspect-[4/3] bg-muted flex items-center justify-center", featured && "sm:w-1/2 sm:aspect-auto sm:min-h-[320px]")}>
-        {item.video_url ? (
+      <div
+        className={cn(
+          "relative bg-muted flex items-center justify-center overflow-hidden",
+          compact ? "w-24 shrink-0 self-stretch min-h-[96px]" : "aspect-[4/3]",
+          featured && !compact && "sm:w-1/2 sm:aspect-auto sm:min-h-[320px]",
+        )}
+      >
+        {item.video_url && !compact ? (
           // preload="none" + controls -- video only starts fetching once the
           // buyer taps play, instead of every card in the grid streaming its
           // clip automatically. That autoplay was eating into Supabase's
@@ -168,20 +178,28 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
             playsInline
             preload="none"
           />
-        ) : item.photo_url ? (
-          <img src={item.photo_url} alt={item.title} className="w-full h-full object-cover" />
+        ) : item.photo_url && !imgFailed ? (
+          // A broken photo URL used to render the alt text over the badge;
+          // fall back to the placeholder icon instead.
+          <img
+            src={item.photo_url}
+            alt=""
+            loading="lazy"
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover"
+          />
         ) : (
           <ImageOff className="w-8 h-8 text-muted-foreground" />
         )}
-        <div className="absolute top-2 left-2">{statusBadge}</div>
-        <button
+        {!compact && <div className="absolute top-2 left-2">{statusBadge}</div>}
+        {!compact && <button
           type="button"
           onClick={handleShare}
           aria-label={`Share ${item.title}`}
           className="absolute top-2 right-2 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
         >
           <Share2 className="h-4 w-4" />
-        </button>
+        </button>}
         {status !== "ended" && status !== "cancelled" && (
           <div
             className={cn(
@@ -197,25 +215,25 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
         )}
       </div>
 
-      <CardContent className={cn("p-3 flex-1 flex flex-col gap-2", featured && "sm:p-5 sm:gap-3 sm:justify-center")}>
+      <CardContent className={cn("p-3 flex-1 min-w-0 flex flex-col gap-2", compact && "justify-center gap-1.5", featured && !compact && "sm:p-5 sm:gap-3 sm:justify-center")}>
         <div>
-          <p className={cn("font-bold truncate", featured && "sm:text-xl")}>{item.title}</p>
-          {item.description && <p className="text-xs text-muted-foreground line-clamp-2">{item.description}</p>}
+          <p className={cn("font-bold", compact ? "line-clamp-2 text-sm" : "truncate", featured && !compact && "sm:text-xl")}>{item.title}</p>
+          {item.description && !compact && <p className="text-xs text-muted-foreground line-clamp-2">{item.description}</p>}
         </div>
 
         <div className="rounded-lg border border-border bg-background/40 p-2.5 space-y-0.5">
           {status === "ended" ? (
             item.winner_name ? (
-              <p className="text-sm flex items-center gap-1.5">
+              <p className="text-sm leading-snug">
                 {item.ended_via_buy_now ? (
                   <>
-                    <Zap className="w-4 h-4 text-success" />
+                    <Zap className="inline w-4 h-4 mr-1.5 -mt-0.5 align-middle text-success" />
                     <span className="font-semibold">{item.winner_name}</span> bought this directly for{" "}
                     <span className="font-bold">{CURRENCY}{Number(item.winner_amount).toFixed(0)}</span>
                   </>
                 ) : (
                   <>
-                    <Trophy className="w-4 h-4 text-primary" />
+                    <Trophy className="inline w-4 h-4 mr-1.5 -mt-0.5 align-middle text-primary" />
                     <span className="font-semibold">{item.winner_name}</span> won for{" "}
                     <span className="font-bold">{CURRENCY}{Number(item.winner_amount).toFixed(0)}</span>
                   </>
@@ -226,8 +244,8 @@ export function AuctionCard({ item, sessionId, buyerName, buyerPhone, buyNowPric
               // yet (winner_name/winner_amount lag the clock), but there was
               // a bid -- show the current highest bidder as the winner
               // instead of falsely claiming no one bid.
-              <p className="text-sm flex items-center gap-1.5">
-                <Trophy className="w-4 h-4 text-primary" />
+              <p className="text-sm leading-snug">
+                <Trophy className="inline w-4 h-4 mr-1.5 -mt-0.5 align-middle text-primary" />
                 <span className="font-semibold">{item.current_bid_name}</span> won for{" "}
                 <span className="font-bold">{CURRENCY}{Number(item.current_bid).toFixed(0)}</span>
               </p>

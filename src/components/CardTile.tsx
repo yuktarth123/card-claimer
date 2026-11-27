@@ -287,17 +287,7 @@ export function CardTile({ card, myClaims, onClaim, onUnclaim, disabled, isSaleL
               ))}
             </div>
           )}
-          <div className={cn("absolute top-2 right-2 flex flex-col items-end gap-1", isSlab ? "max-w-[calc(36%-6px)]" : "max-w-[calc(50%-10px)]")}>
-            {card.is_preorder && (
-              <Badge className="max-w-full bg-secondary text-secondary-foreground border-0 shadow-md">
-                <Truck className="w-3 h-3 mr-1 shrink-0" /> <span className="truncate">Pre-Order</span>
-              </Badge>
-            )}
-            {card.condition && !isSlab && (
-              <Badge className="max-w-full min-w-0 bg-card text-foreground border border-border shadow-md">
-                <span className="truncate">{card.condition}</span>
-              </Badge>
-            )}
+          <div className="absolute top-2 right-2 max-w-[calc(36%-6px)] flex flex-col items-end gap-1">
             {isOnSale && (
               <Badge className="max-w-full bg-accent text-accent-foreground border-0 shadow-md">
                 <span className="truncate">-{discountPercentage}%</span>
@@ -307,8 +297,13 @@ export function CardTile({ card, myClaims, onClaim, onUnclaim, disabled, isSaleL
               <span className="truncate">{soldOut ? "Out of stock" : `${card.quantity_available} left`}</span>
             </Badge>
           </div>
-          {(myTotalClaimed > 0 || card.is_vintage || isSlab || (card.language && card.language !== "English")) && (
-            <div className={cn("absolute top-2 left-2 flex flex-col items-start gap-1", isSlab ? "max-w-[calc(64%-6px)]" : "max-w-[calc(50%-10px)]")}>
+          {(myTotalClaimed > 0 || card.is_vintage || isSlab || card.is_preorder || (card.condition && !isSlab) || (card.language && card.language !== "English")) && (
+            <div className="absolute top-2 left-2 max-w-[calc(64%-6px)] flex flex-col items-start gap-1">
+              {card.is_preorder && (
+                <Badge className="max-w-full bg-secondary text-secondary-foreground border-0 shadow-md">
+                  <Truck className="w-3 h-3 mr-1 shrink-0" /> <span className="truncate">Pre-Order</span>
+                </Badge>
+              )}
               {isSlab && (card.grading_company || card.grade) && (
                 <Badge
                   className={cn(
@@ -330,6 +325,11 @@ export function CardTile({ card, myClaims, onClaim, onUnclaim, disabled, isSaleL
               {card.is_vintage && (
                 <Badge className="max-w-full border-0 shadow-md font-bold bg-amber-900 text-amber-100">
                   <History className="w-3 h-3 mr-1 shrink-0" /> <span className="truncate">Vintage</span>
+                </Badge>
+              )}
+              {card.condition && !isSlab && (
+                <Badge className="max-w-full min-w-0 bg-card text-foreground border border-border shadow-md">
+                  <span className="truncate">{card.condition}</span>
                 </Badge>
               )}
               {card.language && card.language !== "English" && (

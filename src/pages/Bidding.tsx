@@ -14,6 +14,8 @@ import { toast } from "sonner";
 
 type AuctionItem = Database["public"]["Tables"]["auction_items"]["Row"];
 
+const ENDED_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+
 const Bidding = () => {
   const { name, phone, sessionId, setIdentity } = useBuyer();
   const [editingProfile, setEditingProfile] = useState(false);
@@ -112,7 +114,10 @@ const Bidding = () => {
     }
     scheduled.sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
     ended.sort((a, b) => new Date(b.end_time).getTime() - new Date(a.end_time).getTime());
-    return { live, scheduled, ended: ended.slice(0, 12) };
+    // Results only stay on the page for a week; older ones drop off the list.
+    const cutoff = now - ENDED_RETENTION_MS;
+    const recentEnded = ended.filter((i) => new Date(i.end_time).getTime() >= cutoff);
+    return { live, scheduled, ended: recentEnded.slice(0, 30) };
   }, [items, now]);
 
   // Deep link support: ?auction=<id> scrolls to and highlights that item.
@@ -244,7 +249,7 @@ const Bidding = () => {
               </Section>
             )}
             {ended.length > 0 && (
-              <Section title="Recently Ended">
+              <Section title="Ended this week" compact>
                 {ended.map((item) => (
                   <AuctionCard
                     key={item.id}
@@ -264,14 +269,14 @@ const Bidding = () => {
   );
 };
 
-function Section({ title, children, live = false }: { title: string; children: React.ReactNode; live?: boolean }) {
+function Section({ title, children, live = false, compact = false }: { title: string; children: React.ReactNode; live?: boolean; compact?: boolean }) {
   return (
     <div>
       <h2 className="text-lg font-bold mb-3 flex items-center gap-2">
         {live && <span className="w-2.5 h-2.5 rounded-full bg-live motion-safe:animate-pulse" />}
         {title}
       </h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">{children}</div>
+      <div className={compact ? "grid grid-cols-1 lg:grid-cols-2 gap-2.5" : "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"}>{children}</div>
     </div>
   );
 }
