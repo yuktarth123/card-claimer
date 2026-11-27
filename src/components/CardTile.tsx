@@ -287,27 +287,27 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
               ))}
             </div>
           )}
-          <div className="absolute top-2 right-2 max-w-[calc(36%-6px)] flex flex-col items-end gap-1">
+          <div className="absolute top-2 right-2 max-w-[calc(42%-6px)] flex flex-col items-end gap-1">
             {isOnSale && (
-              <Badge className="max-w-full bg-accent text-accent-foreground border-0 shadow-md">
+              <Badge className="max-w-full px-2 text-[11px] bg-accent text-accent-foreground border-0 shadow-md">
                 <span className="truncate">-{discountPercentage}%</span>
               </Badge>
             )}
-            <Badge className={cn("max-w-full border-0 shadow-md", soldOut ? "bg-destructive text-destructive-foreground" : "bg-success/90 text-success-foreground")}>
+            <Badge className={cn("max-w-full px-2 text-[11px] border-0 shadow-md", soldOut ? "bg-destructive text-destructive-foreground" : "bg-success/90 text-success-foreground")}>
               <span className="truncate">{soldOut ? "Out of stock" : `${card.quantity_available} left`}</span>
             </Badge>
           </div>
           {(myTotalClaimed > 0 || card.is_vintage || isSlab || card.is_preorder || (card.condition && !isSlab) || (card.language && card.language !== "English")) && (
-            <div className="absolute top-2 left-2 max-w-[calc(64%-6px)] flex flex-col items-start gap-1">
+            <div className="absolute top-2 left-2 max-w-[calc(58%-6px)] flex flex-col items-start gap-1">
               {card.is_preorder && (
-                <Badge className="max-w-full bg-secondary text-secondary-foreground border-0 shadow-md">
+                <Badge className="max-w-full px-2 text-[11px] bg-secondary text-secondary-foreground border-0 shadow-md">
                   <Truck className="w-3 h-3 mr-1 shrink-0" /> <span className="truncate">Pre-Order</span>
                 </Badge>
               )}
               {isSlab && (card.grading_company || card.grade) && (
                 <Badge
                   className={cn(
-                    "max-w-full border-0 shadow-md font-bold",
+                    "max-w-full px-2 text-[11px] border-0 shadow-md font-bold",
                     tierRingClass === "slab-ring-gold" && cn("gradient-gold text-primary-foreground", isInView && "animate-pulse-glow"),
                     tierRingClass === "slab-ring-holo" && cn("slab-ring-holo text-white", isInView && "animate-gradient-pan"),
                     !tierRingClass && "bg-card text-foreground border border-border"
@@ -318,22 +318,22 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
                 </Badge>
               )}
               {isSlab && card.population_count != null && (
-                <Badge className="max-w-full bg-card text-foreground border border-border shadow-md">
+                <Badge className="max-w-full px-2 text-[11px] bg-card text-foreground border border-border shadow-md">
                   <span className="truncate">Pop {card.population_count}{card.population_note ? ` · ${card.population_note}` : ""}</span>
                 </Badge>
               )}
               {card.is_vintage && (
-                <Badge className="max-w-full border-0 shadow-md font-bold bg-amber-900 text-amber-100">
+                <Badge className="max-w-full px-2 text-[11px] border-0 shadow-md font-bold bg-amber-900 text-amber-100">
                   <History className="w-3 h-3 mr-1 shrink-0" /> <span className="truncate">Vintage</span>
                 </Badge>
               )}
               {card.condition && !isSlab && (
-                <Badge className="max-w-full min-w-0 bg-card text-foreground border border-border shadow-md">
+                <Badge className="max-w-full px-2 text-[11px] min-w-0 bg-card text-foreground border border-border shadow-md">
                   <span className="truncate">{card.condition}</span>
                 </Badge>
               )}
               {card.language && card.language !== "English" && (
-                <Badge className="max-w-full bg-card text-foreground border border-border shadow-md">
+                <Badge className="max-w-full px-2 text-[11px] bg-card text-foreground border border-border shadow-md">
                   <span className="truncate">{card.language}</span>
                 </Badge>
               )}
