@@ -401,6 +401,7 @@ export type Database = {
           card_name: string
           created_at: string
           id: string
+          notified_at: string | null
           source: string
         }
         Insert: {
@@ -411,6 +412,7 @@ export type Database = {
           card_name: string
           created_at?: string
           id?: string
+          notified_at?: string | null
           source?: string
         }
         Update: {
@@ -421,6 +423,7 @@ export type Database = {
           card_name?: string
           created_at?: string
           id?: string
+          notified_at?: string | null
           source?: string
         }
         Relationships: [
@@ -757,6 +760,20 @@ export type Database = {
           source: string
           created_at: string
         }[]
+      }
+      get_opt_ins_for_card: {
+        Args: { _card_id: string }
+        Returns: {
+          id: string
+          buyer_name: string | null
+          buyer_phone: string
+          notified_at: string | null
+          created_at: string
+        }[]
+      }
+      mark_opt_ins_notified: {
+        Args: { _card_id: string; _buyer_phones: string[] }
+        Returns: number
       }
       admin_release_claim: { Args: { _claim_id: string }; Returns: undefined }
       admin_release_break_slot_claim: { Args: { _claim_id: string }; Returns: undefined }

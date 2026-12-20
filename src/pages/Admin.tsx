@@ -16,6 +16,7 @@ import { SaleTimeManager } from "@/components/SaleTimeManager";
 import AppLogo from "@/components/AppLogo";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EditCardDialog } from "@/components/EditCardDialog";
+import { NotifyOptInsDialog, type OptInRecipient } from "@/components/NotifyOptInsDialog";
 import { AdditionalPhotosField } from "@/components/AdditionalPhotosField";
 import { Textarea } from "@/components/ui/textarea";
 import { SaleManager } from "@/components/SaleManager";
@@ -106,6 +107,12 @@ const Admin = () => {
 
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [editingCard, setEditingCard] = useState<DbCard | null>(null);
+  const [notifyTarget, setNotifyTarget] = useState<{
+    card: DbCard;
+    confirmMode: boolean;
+    recipients: OptInRecipient[];
+    goLiveOnConfirm: boolean;
+  } | null>(null);
   const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
   const [listingSearch, setListingSearch] = useState("");
@@ -625,7 +632,7 @@ const Admin = () => {
     setIsEditDialogOpen(true);
   };
 
-  const handleFlipStatus = async (card: DbCard, nextStatus: "in_stock" | "coming_soon") => {
+  const performStatusFlip = async (card: DbCard, nextStatus: "in_stock" | "coming_soon") => {
     const { error } = await supabase
       .from("cards")
       .update({ status: nextStatus })
@@ -633,7 +640,7 @@ const Admin = () => {
     if (error) {
       console.error("Error updating status:", error);
       toast.error("Failed to update availability status.");
-      return;
+      return false;
     }
     toast.success(
       nextStatus === "in_stock"
@@ -641,6 +648,29 @@ const Admin = () => {
         : `${card.name} moved to Coming Soon.`
     );
     fetchCards();
+    return true;
+  };
+
+  const handleFlipStatus = async (card: DbCard, nextStatus: "in_stock" | "coming_soon") => {
+    if (nextStatus === "in_stock") {
+      const { data, error } = await supabase.rpc("get_opt_ins_for_card", { _card_id: card.id });
+      const recipients = (data as OptInRecipient[] | null) ?? [];
+      const pending = recipients.filter((r) => !r.notified_at);
+      if (!error && pending.length > 0) {
+        setNotifyTarget({ card, confirmMode: true, recipients, goLiveOnConfirm: true });
+        return;
+      }
+    }
+    await performStatusFlip(card, nextStatus);
+  };
+
+  const handleCardWentLiveFromEdit = async (card: DbCard) => {
+    const { data, error } = await supabase.rpc("get_opt_ins_for_card", { _card_id: card.id });
+    const recipients = (data as OptInRecipient[] | null) ?? [];
+    const pending = recipients.filter((r) => !r.notified_at);
+    if (!error && pending.length > 0) {
+      setNotifyTarget({ card, confirmMode: true, recipients, goLiveOnConfirm: false });
+    }
   };
 
   const setDefaultConditions = async () => {
@@ -1329,6 +1359,28 @@ const Admin = () => {
           open={isEditDialogOpen}
           onOpenChange={setIsEditDialogOpen}
           onSave={fetchCards}
+          onWentLive={handleCardWentLiveFromEdit}
+        />
+      )}
+
+      {notifyTarget && (
+        <NotifyOptInsDialog
+          open={Boolean(notifyTarget)}
+          onOpenChange={(open) => {
+            if (!open) setNotifyTarget(null);
+          }}
+          cardId={notifyTarget.card.id}
+          cardName={notifyTarget.card.name}
+          cardPrice={notifyTarget.card.sale_price ?? notifyTarget.card.price}
+          confirmMode={notifyTarget.confirmMode}
+          initialRecipients={notifyTarget.recipients}
+          onConfirmGoLive={
+            notifyTarget.goLiveOnConfirm
+              ? async () => {
+                  await performStatusFlip(notifyTarget.card, "in_stock");
+                }
+              : undefined
+          }
         />
       )}
 

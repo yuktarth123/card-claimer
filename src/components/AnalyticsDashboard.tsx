@@ -8,6 +8,8 @@ import { AreaChart, Area, XAxis, YAxis, CartesianGrid } from "recharts";
 import { format } from "date-fns";
 import { buildWhatsAppLink } from "@/lib/utils";
 import { SELLER_NAME } from "@/config";
+import { Button } from "@/components/ui/button";
+import { NotifyOptInsDialog } from "@/components/NotifyOptInsDialog";
 
 interface NotifySummary {
   total_opt_ins: number;
@@ -128,6 +130,7 @@ export function AnalyticsDashboard() {
   const [notifyByItem, setNotifyByItem] = useState<NotifyByItem[]>([]);
   const [recentOptIns, setRecentOptIns] = useState<NotifyOptInRow[]>([]);
   const [selectedNotifyCardId, setSelectedNotifyCardId] = useState<string | null>(null);
+  const [bulkNotifyTarget, setBulkNotifyTarget] = useState<{ cardId: string; cardName: string } | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -274,34 +277,47 @@ export function AnalyticsDashboard() {
                     const unique = Number(item.unique_users);
                     const active = selectedNotifyCardId === item.card_id;
                     return (
-                      <button
+                      <div
                         key={item.card_id}
-                        type="button"
-                        onClick={() => setSelectedNotifyCardId(active ? null : item.card_id)}
-                        className={`w-full text-left rounded-lg border p-2.5 space-y-1.5 transition ${
+                        className={`w-full rounded-lg border p-2.5 space-y-1.5 transition ${
                           active
                             ? "border-amber-400/70 bg-amber-500/10"
                             : "border-border bg-background/40 hover:border-amber-400/40"
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 text-sm">
-                          <span className="flex items-center gap-2 min-w-0">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedNotifyCardId(active ? null : item.card_id)}
+                            className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                          >
                             <span className="shrink-0 w-6 text-xs font-bold text-muted-foreground tabular-nums">
                               #{idx + 1}
                             </span>
                             <span className="font-semibold truncate">{item.card_name}</span>
-                          </span>
-                          <span className="shrink-0 text-right tabular-nums">
-                            <span className="font-bold text-amber-300">{count}</span>
-                            <span className="text-xs text-muted-foreground ml-1">
-                              opt-in{count === 1 ? "" : "s"} · {unique} unique
+                          </button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-right tabular-nums">
+                              <span className="font-bold text-amber-300">{count}</span>
+                              <span className="text-xs text-muted-foreground ml-1">
+                                opt-in{count === 1 ? "" : "s"} · {unique} unique
+                              </span>
                             </span>
-                          </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs border-success/40 text-success hover:bg-success/15 hover:text-success"
+                              onClick={() => setBulkNotifyTarget({ cardId: item.card_id, cardName: item.card_name })}
+                            >
+                              <MessageCircle className="w-3 h-3 mr-1" /> Notify
+                            </Button>
+                          </div>
                         </div>
                         <div className="h-1.5 rounded-full bg-muted overflow-hidden">
                           <div className="h-full rounded-full bg-amber-400" style={{ width: `${(count / maxOptIns) * 100}%` }} />
                         </div>
-                      </button>
+                      </div>
                     );
                   });
                 })()
@@ -383,6 +399,18 @@ export function AnalyticsDashboard() {
           </Card>
         </div>
       </div>
+
+      {bulkNotifyTarget && (
+        <NotifyOptInsDialog
+          open={Boolean(bulkNotifyTarget)}
+          onOpenChange={(open) => {
+            if (!open) setBulkNotifyTarget(null);
+          }}
+          cardId={bulkNotifyTarget.cardId}
+          cardName={bulkNotifyTarget.cardName}
+          confirmMode={false}
+        />
+      )}
     </div>
   );
 }

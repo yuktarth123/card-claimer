@@ -28,9 +28,10 @@ interface EditCardDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: () => void;
+  onWentLive?: (card: Card) => void;
 }
 
-export function EditCardDialog({ card, open, onOpenChange, onSave }: EditCardDialogProps) {
+export function EditCardDialog({ card, open, onOpenChange, onSave, onWentLive }: EditCardDialogProps) {
   const [name, setName] = useState("");
   const [itemType, setItemType] = useState<string>("card");
   const [status, setStatus] = useState<string>("in_stock");
@@ -248,9 +249,13 @@ export function EditCardDialog({ card, open, onOpenChange, onSave }: EditCardDia
       console.error("Error updating listing:", error);
       toast.error("Failed to update listing details.");
     } else {
+      const flippedToLive = card.status === "coming_soon" && status === "in_stock";
       toast.success("Listing updated successfully!");
       onSave();
       onOpenChange(false);
+      if (flippedToLive && onWentLive) {
+        onWentLive({ ...card, name: name.trim(), status: "in_stock", price: parsedPrice, sale_price: parsedSalePrice });
+      }
     }
     setIsSaving(false);
   };
