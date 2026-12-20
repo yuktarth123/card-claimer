@@ -25,4 +25,4 @@ INSERT INTO public.cards (
   ('Giratina EX (93 Full Art) — Ancient Origins — PSA 9', 'slab', 'Graded Slab', 'Ancient Origins', '93', 'Full Art', 'English', 'Near Mint', 46000, 1, 1, 'PSA', '9', 'coming_soon', 'standard'),
   ('N''s Zekrom (Pokémon Center Exclusive #031) — PSA 8', 'slab', 'Graded Slab', 'Pokémon Center Exclusive', '031', NULL, 'English', 'Near Mint', 4500, 1, 1, 'PSA', '8', 'coming_soon', 'standard'),
   ('Gem 6 Box (Sealed)', 'sealed_product', 'Sealed Box', 'Gem Pack 6', NULL, NULL, 'English', 'Near Mint', 2200, 2, 2, NULL, NULL, 'coming_soon', 'standard'),
-  ('Chasing Glory Coin Set (Chinese)', 'accessory', 'Accessories / Coin Set', 'Chasing Glory', NULL, NULL, 'Chinese', 'Near Mint', 500, 2, 2, NULL, NULL, 'coming_soon', 'standard');
+  ('Chasing Glory Coin Set (Chinese)', 'sealed_product', 'Accessories / Coin Set', 'Chasing Glory', NULL, NULL, 'Chinese', 'Near Mint', 500, 1, 1, NULL, NULL, 'coming_soon', 'standard');
