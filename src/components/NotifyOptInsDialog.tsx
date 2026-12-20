@@ -216,7 +216,7 @@ export function NotifyOptInsDialog({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  Message template (uses {"{name}"})
+                  Message template (uses <code className="normal-case text-foreground">{"{name}"}</code>)
                 </p>
                 <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" onClick={handleCopyMessage}>
                   <Copy className="w-3.5 h-3.5 mr-1" /> Copy message
@@ -272,7 +272,7 @@ export function NotifyOptInsDialog({
                         className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/40 p-2.5 text-sm"
                       >
                         <div className="min-w-0">
-                          <p className="font-semibold truncate flex items-center gap-1.5">
+                          <div className="font-semibold truncate flex items-center gap-1.5">
                             <span className="truncate">{r.buyer_name || "Trainer"}</span>
                             {sent ? (
                               <Badge className="px-1.5 py-0 text-[10px] bg-success/20 text-success border border-success/30">
@@ -283,7 +283,7 @@ export function NotifyOptInsDialog({
                                 Pending
                               </Badge>
                             )}
-                          </p>
+                          </div>
                           <p className="text-xs text-muted-foreground tabular-nums">{r.buyer_phone}</p>
                         </div>
                         <Button
