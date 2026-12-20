@@ -5,6 +5,10 @@ export const SELLER_WHATSAPP = "918859744828";
 // to be this country when building a wa.me link for them.
 export const DEFAULT_COUNTRY_CODE = "91";
 export const SELLER_NAME = "Yanks TCG";
+export const INSTAGRAM_HANDLE = "yankstcg";
+export const INSTAGRAM_PROFILE_URL = `https://www.instagram.com/${INSTAGRAM_HANDLE}/`;
+export const INSTAGRAM_REVIEWS_HIGHLIGHT_URL =
+  "https://www.instagram.com/stories/highlights/18572653933005150/";
 export const CURRENCY = "₹";
 export const CLAIM_DURATION_MINUTES = 10; // Units must be purchased within this time
 export const FREE_SHIPPING_THRESHOLD = 1500; // Order value above this gets free shipping

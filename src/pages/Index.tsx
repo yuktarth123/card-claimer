@@ -11,6 +11,7 @@ import { CURRENCY, SELLER_NAME } from "@/config";
 import AppLogo from "@/components/AppLogo";
 import PromoBar from "@/components/PromoBar";
 import PwaInstallBanner from "@/components/PwaInstallBanner";
+import InstagramReviewsSection from "@/components/InstagramReviewsSection";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/categoryMeta";
 import { isComingSoon } from "@/lib/inventory";
 
@@ -308,6 +309,8 @@ const Index = () => {
             </div>
           </Link>
         </div>
+
+        <InstagramReviewsSection className="mt-8" />
       </main>
     </div>
   );
