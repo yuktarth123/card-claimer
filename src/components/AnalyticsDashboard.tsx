@@ -127,6 +127,7 @@ export function AnalyticsDashboard() {
   const [notifySummary, setNotifySummary] = useState<NotifySummary | null>(null);
   const [notifyByItem, setNotifyByItem] = useState<NotifyByItem[]>([]);
   const [recentOptIns, setRecentOptIns] = useState<NotifyOptInRow[]>([]);
+  const [selectedNotifyCardId, setSelectedNotifyCardId] = useState<string | null>(null);
 
   useEffect(() => {
     let mounted = true;
@@ -256,68 +257,128 @@ export function AnalyticsDashboard() {
         </div>
 
         <div className="grid lg:grid-cols-2 gap-4">
-          <BreakdownCard
-            title="Most Requested Items"
-            icon={<Bell className="w-4 h-4 text-amber-400" />}
-            rows={notifyByItem.map((i) => ({ label: i.card_name, visits: i.total_opt_ins }))}
-            emptyLabel="No WhatsApp notification opt-ins yet."
-          />
-
           <Card className="gradient-card-bg border-border">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <MessageCircle className="w-4 h-4 text-success" /> Recent Opt-Ins
+                <Bell className="w-4 h-4 text-amber-400" /> Opt-Ins by Product (Highest First)
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              {recentOptIns.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No opt-ins recorded in this range yet.</p>
+            <CardContent className="space-y-3">
+              {notifyByItem.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No WhatsApp notification opt-ins yet.</p>
               ) : (
-                <ul className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                  {recentOptIns.map((row) => {
-                    const waUrl = row.buyer_phone
-                      ? buildWhatsAppLink(
-                          row.buyer_phone,
-                          `Hi${row.buyer_name ? ` ${row.buyer_name}` : ""}! Good news from ${SELLER_NAME}, ${row.card_name} is now available. Check it out on our store!`
-                        )
-                      : null;
+                (() => {
+                  const maxOptIns = Math.max(...notifyByItem.map((i) => Number(i.total_opt_ins)), 1);
+                  return notifyByItem.map((item, idx) => {
+                    const count = Number(item.total_opt_ins);
+                    const unique = Number(item.unique_users);
+                    const active = selectedNotifyCardId === item.card_id;
                     return (
-                      <li key={row.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/40 p-2.5 text-sm">
-                        <div className="min-w-0">
-                          <p className="font-semibold truncate">
-                            {row.buyer_name || "Anonymous Trainer"}
-                            {row.buyer_phone && (
-                              <span className="ml-1.5 text-xs font-normal text-muted-foreground">{row.buyer_phone}</span>
-                            )}
-                          </p>
-                          <a
-                            href={`/item/${row.card_id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-xs text-primary hover:underline truncate block"
-                          >
-                            {row.card_name}
-                          </a>
-                          <p className="text-[11px] text-muted-foreground">
-                            {format(new Date(row.created_at), "MMM d, h:mm a")} · {row.source === "detail_page" ? "Detail page" : "Card"}
-                          </p>
+                      <button
+                        key={item.card_id}
+                        type="button"
+                        onClick={() => setSelectedNotifyCardId(active ? null : item.card_id)}
+                        className={`w-full text-left rounded-lg border p-2.5 space-y-1.5 transition ${
+                          active
+                            ? "border-amber-400/70 bg-amber-500/10"
+                            : "border-border bg-background/40 hover:border-amber-400/40"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-sm">
+                          <span className="flex items-center gap-2 min-w-0">
+                            <span className="shrink-0 w-6 text-xs font-bold text-muted-foreground tabular-nums">
+                              #{idx + 1}
+                            </span>
+                            <span className="font-semibold truncate">{item.card_name}</span>
+                          </span>
+                          <span className="shrink-0 text-right tabular-nums">
+                            <span className="font-bold text-amber-300">{count}</span>
+                            <span className="text-xs text-muted-foreground ml-1">
+                              opt-in{count === 1 ? "" : "s"} · {unique} unique
+                            </span>
+                          </span>
                         </div>
-                        {waUrl && (
-                          <a
-                            href={waUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            aria-label={`Message ${row.buyer_name || row.buyer_phone} on WhatsApp`}
-                            className="shrink-0 inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success hover:bg-success/20 transition"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" /> Ping
-                          </a>
-                        )}
-                      </li>
+                        <div className="h-1.5 rounded-full bg-muted overflow-hidden">
+                          <div className="h-full rounded-full bg-amber-400" style={{ width: `${(count / maxOptIns) * 100}%` }} />
+                        </div>
+                      </button>
                     );
-                  })}
-                </ul>
+                  });
+                })()
               )}
+            </CardContent>
+          </Card>
+
+          <Card className="gradient-card-bg border-border">
+            <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+              <CardTitle className="flex items-center gap-2 text-base">
+                <MessageCircle className="w-4 h-4 text-success" /> Recent Opt-Ins
+              </CardTitle>
+              {selectedNotifyCardId && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedNotifyCardId(null)}
+                  className="text-xs font-semibold text-amber-400 hover:underline"
+                >
+                  Show all
+                </button>
+              )}
+            </CardHeader>
+            <CardContent>
+              {(() => {
+                const filtered = selectedNotifyCardId
+                  ? recentOptIns.filter((r) => r.card_id === selectedNotifyCardId)
+                  : recentOptIns;
+                if (filtered.length === 0) {
+                  return <p className="text-sm text-muted-foreground">No opt-ins recorded in this range yet.</p>;
+                }
+                return (
+                  <ul className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                    {filtered.map((row) => {
+                      const waUrl = row.buyer_phone
+                        ? buildWhatsAppLink(
+                            row.buyer_phone,
+                            `Hi${row.buyer_name ? ` ${row.buyer_name}` : ""}! Good news from ${SELLER_NAME}, ${row.card_name} is now available. Check it out on our store!`
+                          )
+                        : null;
+                      return (
+                        <li key={row.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/40 p-2.5 text-sm">
+                          <div className="min-w-0">
+                            <p className="font-semibold truncate">
+                              {row.buyer_name || "Anonymous Trainer"}
+                              {row.buyer_phone && (
+                                <span className="ml-1.5 text-xs font-normal text-muted-foreground">{row.buyer_phone}</span>
+                              )}
+                            </p>
+                            <a
+                              href={`/item/${row.card_id}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs text-primary hover:underline truncate block"
+                            >
+                              {row.card_name}
+                            </a>
+                            <p className="text-[11px] text-muted-foreground">
+                              {format(new Date(row.created_at), "MMM d, h:mm a")} · {row.source === "detail_page" ? "Detail page" : "Card"}
+                            </p>
+                          </div>
+                          {waUrl && (
+                            <a
+                              href={waUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`Message ${row.buyer_name || row.buyer_phone} on WhatsApp`}
+                              className="shrink-0 inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success hover:bg-success/20 transition"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" /> Ping
+                            </a>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                );
+              })()}
             </CardContent>
           </Card>
         </div>
