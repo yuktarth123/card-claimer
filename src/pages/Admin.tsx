@@ -1196,47 +1196,47 @@ const Admin = () => {
                         </div>
                       )}
                       <div className="flex-1 min-w-0">
-                        <p className="font-semibold truncate">
-                          {c.name}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-semibold leading-snug break-words">{c.name}</span>
                           {c.item_type !== "card" && c.item_type !== "slab" && (
-                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle bg-secondary text-secondary-foreground">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">
                               {ITEM_TYPES.find((t) => t.value === c.item_type)?.label ?? c.item_type}
                             </span>
                           )}
                           {isComingSoon(c) && (
-                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle bg-amber-500 text-slate-950">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950">
                               Coming Soon
                             </span>
                           )}
                           {c.is_preorder && (
-                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle bg-secondary text-secondary-foreground">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">
                               Pre-Order
                             </span>
                           )}
                           {c.is_vintage && (
-                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle bg-amber-900 text-amber-100">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-900 text-amber-100">
                               Vintage
                             </span>
                           )}
                           {c.item_type === "slab" && (
-                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle gradient-gold text-primary-foreground">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full gradient-gold text-primary-foreground">
                               {[c.grading_company, c.grade].filter(Boolean).join(" ") || "Slab"}
                             </span>
                           )}
                           {c.item_type !== "slab" && c.visual_tier !== "standard" && (
                             <span className={cn(
-                              "ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle",
+                              "text-[10px] font-bold px-1.5 py-0.5 rounded-full",
                               c.visual_tier === "top_grade" ? "gradient-gold text-primary-foreground" : "slab-ring-holo text-white"
                             )}>
                               {VISUAL_TIERS.find((t) => t.value === c.visual_tier)?.label}
                             </span>
                           )}
                           {c.language && c.language !== "English" && (
-                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle bg-secondary text-secondary-foreground">
+                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-secondary text-secondary-foreground">
                               {c.language}
                             </span>
                           )}
-                        </p>
+                        </div>
                         <p className="text-xs text-muted-foreground">
                           {c.card_set || "—"} • {CURRENCY}{Number(c.price).toFixed(0)} • {c.condition || "N/A"}
                           {c.category ? ` • ${c.category}` : ""}

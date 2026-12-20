@@ -316,7 +316,7 @@ export function SaleManager() {
           ) : sales.filter((s) => s.ended_at).length === 0 ? (
             <p className="text-sm text-muted-foreground">No past sales yet.</p>
           ) : (
-            <ul className="space-y-1.5 max-h-60 overflow-y-auto">
+            <ul className="space-y-1.5 max-h-[34rem] overflow-y-auto pr-1">
               {sales
                 .filter((s) => s.ended_at)
                 .map((s) => (
