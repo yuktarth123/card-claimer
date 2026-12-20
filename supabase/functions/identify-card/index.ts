@@ -302,6 +302,41 @@ async function fetchJapaneseProxyPrice(
   }
 }
 
+const MAX_IMAGE_BASE64_LENGTH = 7_000_000; // ~5 MB binary image
+
+async function requireAdmin(req: Request): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  const authHeader = req.headers.get("authorization");
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    return { ok: false, status: 401, error: "Authentication required." };
+  }
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const supabaseAnonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  if (!supabaseUrl || !supabaseAnonKey) {
+    return { ok: false, status: 500, error: "Auth verification is not configured." };
+  }
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/rpc/is_admin`, {
+      method: "POST",
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: authHeader,
+        "Content-Type": "application/json",
+      },
+      body: "{}",
+    });
+    if (!res.ok) {
+      return { ok: false, status: 403, error: "Admin access required." };
+    }
+    const isAdmin = await res.json();
+    if (isAdmin !== true) {
+      return { ok: false, status: 403, error: "Admin access required." };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, status: 500, error: "Failed to verify admin access." };
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: CORS_HEADERS });
@@ -310,6 +345,14 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") {
     return new Response(JSON.stringify({ error: "Method not allowed" }), {
       status: 405,
+      headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    });
+  }
+
+  const adminCheck = await requireAdmin(req);
+  if (!adminCheck.ok) {
+    return new Response(JSON.stringify({ error: adminCheck.error }), {
+      status: adminCheck.status,
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   }
@@ -338,7 +381,13 @@ Deno.serve(async (req: Request) => {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   }
-  const base64 = body.image.split(",").pop(); // strip a data: URL prefix if present
+  const base64 = body.image.split(",").pop() ?? ""; // strip a data: URL prefix if present
+  if (!base64 || base64.length > MAX_IMAGE_BASE64_LENGTH) {
+    return new Response(JSON.stringify({ error: "Image payload is empty or exceeds the 5 MB limit." }), {
+      status: 413,
+      headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+    });
+  }
 
   const model = Deno.env.get("GEMINI_VISION_MODEL") || "gemini-2.5-flash";
 
@@ -352,13 +401,8 @@ Deno.serve(async (req: Request) => {
     }
 
     let priceSuggestion: PriceSuggestion | null = null;
-    const debugSteps: StepDebug[] = [];
     const isEnglish = !identity.language || identity.language.toLowerCase() === "english";
 
-    // Only worth the extra call(s) for a non-English card we're actually
-    // confident about -- English cards already get real pricing from
-    // pokemontcg.io client-side, and there's no point pricing a card we
-    // couldn't even identify.
     if (!identity.uncertain && identity.name && !isEnglish) {
       const searchOutcome = await searchPriceWithGemini(geminiKeys, model, {
         name: identity.name,
@@ -368,24 +412,17 @@ Deno.serve(async (req: Request) => {
         printVariant: identity.printVariant,
       });
       priceSuggestion = searchOutcome.result;
-      debugSteps.push(searchOutcome.debug);
 
       if (!priceSuggestion) {
         const pptKey = Deno.env.get("POKEMONPRICETRACKER_API_KEY");
         if (pptKey) {
           const proxyOutcome = await fetchJapaneseProxyPrice(pptKey, identity.name, identity.set);
           priceSuggestion = proxyOutcome.result;
-          debugSteps.push(proxyOutcome.debug);
-        } else {
-          debugSteps.push({ step: "japanese_proxy", ok: false, detail: "POKEMONPRICETRACKER_API_KEY not set" });
         }
       }
     }
 
-    // _debug is temporary while tuning price-suggestion accuracy -- the
-    // client ignores unknown fields, so this is harmless to leave in the
-    // response but should come out once this is dialed in.
-    return new Response(JSON.stringify({ ...identity, priceSuggestion, _debug: debugSteps }), {
+    return new Response(JSON.stringify({ ...identity, priceSuggestion }), {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   } catch (err) {

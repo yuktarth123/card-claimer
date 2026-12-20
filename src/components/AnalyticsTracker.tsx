@@ -57,9 +57,7 @@ export function AnalyticsTracker() {
     const heartbeat = () => {
       if (document.visibilityState !== "visible" || !visitIdRef.current) return;
       supabase
-        .from("site_visits")
-        .update({ last_seen_at: new Date().toISOString() })
-        .eq("id", visitIdRef.current)
+        .rpc("heartbeat_site_visit", { _visit_id: visitIdRef.current })
         .then(({ error }) => {
           if (error) console.error("Analytics heartbeat failed:", error);
         });

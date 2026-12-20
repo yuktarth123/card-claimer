@@ -855,6 +855,8 @@ export type Database = {
       }
       apply_site_wide_sale: { Args: { _percent: number; _exclude_coming_soon?: boolean }; Returns: undefined }
       admin_delete_empty_sale: { Args: { _sale_id: string }; Returns: undefined }
+      heartbeat_site_visit: { Args: { _visit_id: string }; Returns: undefined }
+      is_admin: { Args: never; Returns: boolean }
       claim_units: {
         Args: {
           _buyer_name: string

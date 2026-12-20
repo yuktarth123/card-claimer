@@ -37,9 +37,31 @@ function json(body: unknown, status = 200) {
   });
 }
 
+const INTERNAL_WEBHOOK_SECRET = Deno.env.get("INTERNAL_WEBHOOK_SECRET");
+
+function timingSafeEqual(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const bufA = enc.encode(a);
+  const bufB = enc.encode(b);
+  if (bufA.length !== bufB.length) return false;
+  let diff = 0;
+  for (let i = 0; i < bufA.length; i++) diff |= bufA[i] ^ bufB[i];
+  return diff === 0;
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: CORS_HEADERS });
+  }
+  if (req.method !== "POST") {
+    return json({ error: "Method not allowed" }, 405);
+  }
+  if (!INTERNAL_WEBHOOK_SECRET) {
+    return json({ error: "INTERNAL_WEBHOOK_SECRET not configured." }, 500);
+  }
+  const providedSecret = req.headers.get("x-internal-secret") ?? "";
+  if (!providedSecret || !timingSafeEqual(providedSecret, INTERNAL_WEBHOOK_SECRET)) {
+    return json({ error: "Unauthorized" }, 401);
   }
 
   if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) {
