@@ -17,7 +17,7 @@ import { Camera, X, Loader2, Video } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { prepareImageForUpload } from "@/lib/imagePrep";
 import { Database } from "@/integrations/supabase/types";
-import { CURRENCY, CARD_CONDITIONS, ITEM_TYPES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
+import { CURRENCY, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
 import { AdditionalPhotosField } from "@/components/AdditionalPhotosField";
 import { prepareVideoForUpload, isPayloadTooLargeError } from "@/lib/videoUpload";
 
@@ -33,6 +33,7 @@ interface EditCardDialogProps {
 export function EditCardDialog({ card, open, onOpenChange, onSave }: EditCardDialogProps) {
   const [name, setName] = useState("");
   const [itemType, setItemType] = useState<string>("card");
+  const [status, setStatus] = useState<string>("in_stock");
   const [cardSet, setCardSet] = useState("");
   const [cardNumber, setCardNumber] = useState("");
   const [rarity, setRarity] = useState("");
@@ -69,6 +70,7 @@ export function EditCardDialog({ card, open, onOpenChange, onSave }: EditCardDia
     if (card) {
       setName(card.name);
       setItemType(card.item_type);
+      setStatus(card.status || "in_stock");
       setCardSet(card.card_set || "");
       setCardNumber(card.card_number || "");
       setRarity(card.rarity || "");
@@ -216,6 +218,7 @@ export function EditCardDialog({ card, open, onOpenChange, onSave }: EditCardDia
       .update({
         name: name.trim(),
         item_type: itemType,
+        status,
         card_set: cardSet.trim() || null,
         card_number: itemType === "card" || isSlab ? cardNumber.trim() || null : null,
         rarity: itemType === "card" || isSlab ? rarity.trim() || null : null,
@@ -270,6 +273,16 @@ export function EditCardDialog({ card, open, onOpenChange, onSave }: EditCardDia
               <SelectTrigger id="item-type" className="col-span-3"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {ITEM_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-4 items-center gap-4">
+            <Label htmlFor="status" className="text-right">Availability</Label>
+            <Select value={status} onValueChange={setStatus}>
+              <SelectTrigger id="status" className="col-span-3"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                {INVENTORY_STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
               </SelectContent>
             </Select>
           </div>

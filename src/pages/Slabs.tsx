@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { NameGate } from "@/components/NameGate";
 import { CheckoutSheet } from "@/components/CheckoutSheet";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { useBuyer } from "@/hooks/useBuyer";
 import { useCategoryListing } from "@/hooks/useCategoryListing";
 import { toast } from "sonner";
-import { ChevronLeft, Search, X } from "lucide-react";
+import { ChevronLeft, Search, X, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import AppLogo from "@/components/AppLogo";
@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SELLER_NAME, VISUAL_TIERS } from "@/config";
 import { CATEGORY_META } from "@/lib/categoryMeta";
 import { cn } from "@/lib/utils";
+import { isComingSoon } from "@/lib/inventory";
 import { FilterBar } from "@/components/FilterBar";
 
 type SortOrder = "none" | "price-asc" | "price-desc";
@@ -33,10 +34,12 @@ const Slabs = () => {
     handleUnclaim,
   } = useCategoryListing("slab");
 
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [gradingCompanyFilter, setGradingCompanyFilter] = useState(ALL);
   const [rarityFilter, setRarityFilter] = useState(ALL);
   const [visualTierFilter, setVisualTierFilter] = useState(ALL);
+  const [comingSoonOnly, setComingSoonOnly] = useState(searchParams.get("status") === "coming_soon");
   const [sortOrder, setSortOrder] = useState<SortOrder>("none");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -49,13 +52,14 @@ const Slabs = () => {
     [cards]
   );
 
-  const hasActiveFilters = search.trim() !== "" || gradingCompanyFilter !== ALL || rarityFilter !== ALL || visualTierFilter !== ALL;
+  const hasActiveFilters = search.trim() !== "" || gradingCompanyFilter !== ALL || rarityFilter !== ALL || visualTierFilter !== ALL || comingSoonOnly;
 
   const clearFilters = () => {
     setSearch("");
     setGradingCompanyFilter(ALL);
     setRarityFilter(ALL);
     setVisualTierFilter(ALL);
+    setComingSoonOnly(false);
   };
 
   const visible = useMemo(() => {
@@ -64,12 +68,13 @@ const Slabs = () => {
     const q = search.trim().toLowerCase();
     if (q) {
       filteredCards = filteredCards.filter((c) =>
-        [c.name, c.card_set, c.card_number, c.rarity, c.grading_company, c.grade].filter(Boolean).some((f) => f!.toLowerCase().includes(q))
+        [c.name, c.card_set, c.card_number, c.rarity, c.grading_company, c.grade, c.category].filter(Boolean).some((f) => f!.toLowerCase().includes(q))
       );
     }
     if (gradingCompanyFilter !== ALL) filteredCards = filteredCards.filter((c) => c.grading_company === gradingCompanyFilter);
     if (rarityFilter !== ALL) filteredCards = filteredCards.filter((c) => c.rarity === rarityFilter);
     if (visualTierFilter !== ALL) filteredCards = filteredCards.filter((c) => c.visual_tier === visualTierFilter);
+    if (comingSoonOnly) filteredCards = filteredCards.filter((c) => isComingSoon(c));
 
     if (sortOrder === "price-asc") {
       filteredCards = [...filteredCards].sort((a, b) => Number(a.price) - Number(b.price));
@@ -84,7 +89,7 @@ const Slabs = () => {
     );
 
     return filteredCards;
-  }, [cards, search, gradingCompanyFilter, rarityFilter, visualTierFilter, sortOrder]);
+  }, [cards, search, gradingCompanyFilter, rarityFilter, visualTierFilter, comingSoonOnly, sortOrder]);
 
   return (
     <div className="min-h-screen pb-28">
@@ -186,6 +191,14 @@ const Slabs = () => {
                 ))}
               </SelectContent>
             </Select>
+            <Button
+              size="sm"
+              variant={comingSoonOnly ? "default" : "outline"}
+              onClick={() => setComingSoonOnly((v) => !v)}
+              className={comingSoonOnly ? "bg-amber-500 hover:bg-amber-500/90 text-slate-950 font-bold border-0" : ""}
+            >
+              <Clock className="w-3.5 h-3.5 mr-1" /> Coming Soon
+            </Button>
             {hasActiveFilters && (
               <Button size="sm" variant="ghost" onClick={clearFilters} className="text-muted-foreground">
                 <X className="w-3.5 h-3.5 mr-1" /> Clear

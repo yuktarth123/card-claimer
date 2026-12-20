@@ -157,6 +157,7 @@ export type Database = {
           rarity: string | null
           sale_price: number | null
           slab_description: string | null
+          status: string
           tcg_image_url: string | null
           video_url: string | null
           visual_tier: string
@@ -187,6 +188,7 @@ export type Database = {
           rarity?: string | null
           sale_price?: number | null
           slab_description?: string | null
+          status?: string
           tcg_image_url?: string | null
           video_url?: string | null
           visual_tier?: string
@@ -217,6 +219,7 @@ export type Database = {
           rarity?: string | null
           sale_price?: number | null
           slab_description?: string | null
+          status?: string
           tcg_image_url?: string | null
           video_url?: string | null
           visual_tier?: string

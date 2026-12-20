@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import ClaimCountdown from "./ClaimCountdown";
 import { supabase } from "@/integrations/supabase/client";
 import { useBuyer } from "@/hooks/useBuyer";
+import { isComingSoon } from "@/lib/inventory";
 import { toast } from "sonner";
 
 type Card = Database["public"]["Tables"]["cards"]["Row"];
@@ -34,8 +35,15 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
     return map;
   }, [cards]);
 
-  const totalUnits = myClaims.reduce((s, c) => s + c.quantity, 0);
-  const subtotal = myClaims.reduce((s, c) => s + c.quantity * Number(c.unit_price), 0);
+  // Defensive guard: coming_soon items can never be checked out even if
+  // stale/tampered client state somehow included a claim referencing one.
+  const activeClaims = useMemo(
+    () => myClaims.filter((claim) => !isComingSoon(cardById[claim.card_id])),
+    [myClaims, cardById]
+  );
+
+  const totalUnits = activeClaims.reduce((s, c) => s + c.quantity, 0);
+  const subtotal = activeClaims.reduce((s, c) => s + c.quantity * Number(c.unit_price), 0);
   const shippingFee = subtotal > 0 && subtotal < FREE_SHIPPING_THRESHOLD ? SHIPPING_FEE : 0;
   const grandTotal = subtotal + shippingFee;
 
@@ -45,9 +53,9 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
     return `${format(start, "MMM d")} – ${format(end, "MMM d")}`;
   };
 
-  const hasPreorderItems = myClaims.some((claim) => cardById[claim.card_id]?.is_preorder);
+  const hasPreorderItems = activeClaims.some((claim) => cardById[claim.card_id]?.is_preorder);
 
-  const message = `Hi ${SELLER_NAME}! I'm ${buyerName}.\n\nI've claimed ${totalUnits} item${totalUnits === 1 ? "" : "s"}:\n${myClaims
+  const message = `Hi ${SELLER_NAME}! I'm ${buyerName}.\n\nI've claimed ${totalUnits} item${totalUnits === 1 ? "" : "s"}:\n${activeClaims
     .map((claim, i) => {
       const card = cardById[claim.card_id];
       if (!card) return `${i + 1}. (listing unavailable) x${claim.quantity}`;
@@ -61,14 +69,19 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
   const waLink = `https://wa.me/${SELLER_WHATSAPP}?text=${encodeURIComponent(message)}`;
 
   const hasExpiredClaims = useMemo(() => {
-    return myClaims.some((claim) => {
+    return activeClaims.some((claim) => {
       const claimedDate = new Date(claim.claimed_at);
       const expiryDate = addMinutes(claimedDate, CLAIM_DURATION_MINUTES);
       return isPast(expiryDate);
     });
-  }, [myClaims]);
+  }, [activeClaims]);
 
-  const handleFinalize = async () => {
+  const handleFinalize = async (e?: React.MouseEvent) => {
+    if (activeClaims.length === 0) {
+      e?.preventDefault();
+      toast.error("No purchasable items in your cart.");
+      return;
+    }
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate?.([15, 30, 15]);
     }
@@ -82,7 +95,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
     <Sheet>
       <SheetTrigger asChild>
         <button
-          disabled={myClaims.length === 0}
+          disabled={activeClaims.length === 0}
           className="fixed inset-x-0 z-40 bottom-[calc(var(--nav-height)+env(safe-area-inset-bottom))] border-t border-primary/30 bg-card shadow-[0_-8px_24px_-12px_rgba(0,0,0,0.6)] active:scale-[0.99] transition-transform disabled:hidden md:inset-x-auto md:right-6 md:bottom-6 md:w-[400px] md:rounded-2xl md:border md:border-primary/40 md:shadow-2xl"
           aria-label="Open cart"
         >
@@ -98,7 +111,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
               )}
             </div>
             <div className="flex-1 text-left min-w-0">
-              {myClaims.length === 0 ? (
+              {activeClaims.length === 0 ? (
                 <>
                   <p className="text-sm font-semibold">Your cart is empty</p>
                   <p className="text-xs text-muted-foreground">Tap any listing to claim it</p>
@@ -116,7 +129,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
             </div>
             <div
               className={
-                myClaims.length === 0
+                activeClaims.length === 0
                   ? "px-4 h-11 rounded-xl bg-muted text-muted-foreground font-bold flex items-center gap-1.5 text-sm opacity-60"
                   : "px-4 h-11 rounded-xl bg-success text-success-foreground font-bold flex items-center gap-1.5 text-sm shadow-claim"
               }
@@ -149,13 +162,13 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
         </SheetHeader>
 
         <div className="flex-1 overflow-y-auto -mx-6 px-6 my-4 space-y-2">
-          {myClaims.length === 0 ? (
+          {activeClaims.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <ShoppingBag className="w-12 h-12 mx-auto mb-3 opacity-40" />
               <p>No claims yet. Tap any listing to claim it!</p>
             </div>
           ) : (
-            myClaims.map((claim) => {
+            activeClaims.map((claim) => {
               const card = cardById[claim.card_id];
               const lineTotal = claim.quantity * Number(claim.unit_price);
 
@@ -196,7 +209,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
         </div>
 
         <SheetFooter className="border-t border-border pt-4 flex-col gap-3 sm:flex-col">
-          {myClaims.length > 0 && (
+          {activeClaims.length > 0 && (
             <div className="w-full space-y-1.5">
               <div className="flex justify-between items-center text-sm">
                 <span className="text-muted-foreground">Subtotal</span>
@@ -229,7 +242,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
           {hasPreorderItems && (
             <p className="text-sm text-secondary flex items-center gap-1 justify-center text-center">
               <Truck className="w-4 h-4 flex-shrink-0" />
-              Your cart includes pre-order item{myClaims.filter((c) => cardById[c.card_id]?.is_preorder).length === 1 ? "" : "s"} — see arrival estimates above.
+              Your cart includes pre-order item{activeClaims.filter((c) => cardById[c.card_id]?.is_preorder).length === 1 ? "" : "s"} — see arrival estimates above.
             </p>
           )}
           {hasExpiredClaims && (
@@ -237,7 +250,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
               <AlertTriangle className="w-4 h-4" /> Some claims have expired. Please unclaim them.
             </p>
           )}
-          {myClaims.length > 0 && (
+          {activeClaims.length > 0 && (
             <Button
               asChild
               disabled={hasExpiredClaims}

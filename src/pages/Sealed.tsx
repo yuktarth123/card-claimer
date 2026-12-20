@@ -1,12 +1,12 @@
 import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { NameGate } from "@/components/NameGate";
 import { CheckoutSheet } from "@/components/CheckoutSheet";
 import { CategoryGrid } from "@/components/CategoryGrid";
 import { useBuyer } from "@/hooks/useBuyer";
 import { useCategoryListing } from "@/hooks/useCategoryListing";
 import { toast } from "sonner";
-import { ChevronLeft, Search, X, Truck, History } from "lucide-react";
+import { ChevronLeft, Search, X, Truck, History, Clock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import AppLogo from "@/components/AppLogo";
@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { CARD_CONDITIONS, SELLER_NAME } from "@/config";
 import { CATEGORY_META } from "@/lib/categoryMeta";
 import { cn } from "@/lib/utils";
+import { isComingSoon } from "@/lib/inventory";
 import { FilterBar } from "@/components/FilterBar";
 
 type SortOrder = "none" | "price-asc" | "price-desc";
@@ -33,11 +34,13 @@ const Sealed = () => {
     handleUnclaim,
   } = useCategoryListing("sealed_product");
 
+  const [searchParams] = useSearchParams();
   const [search, setSearch] = useState("");
   const [cardSetFilter, setCardSetFilter] = useState(ALL);
   const [categoryFilter, setCategoryFilter] = useState(ALL);
   const [conditionFilter, setConditionFilter] = useState(ALL);
   const [preorderOnly, setPreorderOnly] = useState(false);
+  const [comingSoonOnly, setComingSoonOnly] = useState(searchParams.get("status") === "coming_soon");
   const [vintageOnly, setVintageOnly] = useState(false);
   const [sortOrder, setSortOrder] = useState<SortOrder>("none");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -57,6 +60,7 @@ const Sealed = () => {
     categoryFilter !== ALL ||
     conditionFilter !== ALL ||
     preorderOnly ||
+    comingSoonOnly ||
     vintageOnly;
 
   const clearFilters = () => {
@@ -65,6 +69,7 @@ const Sealed = () => {
     setCategoryFilter(ALL);
     setConditionFilter(ALL);
     setPreorderOnly(false);
+    setComingSoonOnly(false);
     setVintageOnly(false);
   };
 
@@ -74,13 +79,14 @@ const Sealed = () => {
     const q = search.trim().toLowerCase();
     if (q) {
       filteredCards = filteredCards.filter((c) =>
-        [c.name, c.card_set].filter(Boolean).some((f) => f!.toLowerCase().includes(q))
+        [c.name, c.card_set, c.category].filter(Boolean).some((f) => f!.toLowerCase().includes(q))
       );
     }
     if (cardSetFilter !== ALL) filteredCards = filteredCards.filter((c) => c.card_set === cardSetFilter);
     if (categoryFilter !== ALL) filteredCards = filteredCards.filter((c) => c.category === categoryFilter);
     if (conditionFilter !== ALL) filteredCards = filteredCards.filter((c) => c.condition === conditionFilter);
     if (preorderOnly) filteredCards = filteredCards.filter((c) => c.is_preorder);
+    if (comingSoonOnly) filteredCards = filteredCards.filter((c) => isComingSoon(c));
     if (vintageOnly) filteredCards = filteredCards.filter((c) => c.is_vintage);
 
     if (sortOrder === "price-asc") {
@@ -96,7 +102,7 @@ const Sealed = () => {
     );
 
     return filteredCards;
-  }, [cards, search, cardSetFilter, categoryFilter, conditionFilter, preorderOnly, vintageOnly, sortOrder]);
+  }, [cards, search, cardSetFilter, categoryFilter, conditionFilter, preorderOnly, comingSoonOnly, vintageOnly, sortOrder]);
 
   return (
     <div className="min-h-screen pb-28">
@@ -196,6 +202,15 @@ const Sealed = () => {
               {CARD_CONDITIONS.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
             </SelectContent>
           </Select>
+
+          <Button
+            size="sm"
+            variant={comingSoonOnly ? "default" : "outline"}
+            onClick={() => setComingSoonOnly((v) => !v)}
+            className={comingSoonOnly ? "bg-amber-500 hover:bg-amber-500/90 text-slate-950 font-bold border-0" : ""}
+          >
+            <Clock className="w-3.5 h-3.5 mr-1" /> Coming Soon
+          </Button>
 
           <Button
             size="sm"

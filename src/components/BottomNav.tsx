@@ -18,7 +18,7 @@ interface Tab {
 // "Shop" owns the hub plus every category page; Auctions and Breaks get their
 // own tabs so the highlighted tab always matches the page you're on.
 const TABS: Tab[] = [
-  { to: "/", label: "Shop", icon: Store, match: ["/singles", "/slabs", "/sealed", "/accessories"] },
+  { to: "/", label: "Shop", icon: Store, match: ["/singles", "/slabs", "/sealed", "/accessories", "/item"] },
   { to: "/bidding", label: "Auctions", icon: Gavel, match: ["/bidding"], liveKey: "auctions" },
   { to: "/breaks", label: "Breaks", icon: PackageOpen, match: ["/breaks"], liveKey: "breaks" },
   { to: "/leaderboard", label: "Ranks", icon: Trophy, match: ["/leaderboard"] },

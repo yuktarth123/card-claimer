@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Database } from "@/integrations/supabase/types";
 import { useBuyer } from "@/hooks/useBuyer";
+import { isComingSoon } from "@/lib/inventory";
 import { toast } from "sonner";
 
 type Card = Database["public"]["Tables"]["cards"]["Row"];
@@ -203,6 +204,10 @@ export function useCategoryListing(itemType: ItemType) {
   const myPendingClaims = useMemo(() => claims.filter((c) => c.status === "claimed"), [claims]);
 
   const handleClaim = useCallback(async (card: Card, quantity: number) => {
+    if (isComingSoon(card)) {
+      toast.info("This item is coming soon and not yet available to claim.");
+      return;
+    }
     if (!isSaleLive) {
       toast.info("The sale hasn't started yet! Stay tuned.");
       return;
@@ -222,7 +227,11 @@ export function useCategoryListing(itemType: ItemType) {
       if (typeof navigator !== "undefined" && "vibrate" in navigator) {
         navigator.vibrate?.([40, 30, 40]);
       }
-      toast.error(error.message?.includes("left in stock") ? error.message : "Too late! Someone beat you to it.");
+      toast.error(
+        error.message?.includes("left in stock") || error.message?.includes("coming soon")
+          ? error.message
+          : "Too late! Someone beat you to it."
+      );
     } else {
       toast.success(`Claimed ${quantity} × ${card.name}!`, { description: "Open your cart to checkout." });
       await refetchClaims();

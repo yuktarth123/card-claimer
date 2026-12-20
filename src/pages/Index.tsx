@@ -5,18 +5,19 @@ import { Database } from "@/integrations/supabase/types";
 import { NameGate } from "@/components/NameGate";
 import { useBuyer } from "@/hooks/useBuyer";
 import { toast } from "sonner";
-import { Zap, Trophy, PackageOpen, Gavel } from "lucide-react";
+import { Zap, Trophy, PackageOpen, Gavel, Clock } from "lucide-react";
 import CountdownTimer from "@/components/CountdownTimer";
 import { CURRENCY, SELLER_NAME } from "@/config";
 import AppLogo from "@/components/AppLogo";
 import PromoBar from "@/components/PromoBar";
 import PwaInstallBanner from "@/components/PwaInstallBanner";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/categoryMeta";
+import { isComingSoon } from "@/lib/inventory";
 
 // Only the columns needed to compute per-category stock counts and the
 // aggregate "Total Listed" value -- the hub is a navigation landing page,
 // not a product grid, so it never needs images/media/description columns.
-type CountRow = Pick<Database["public"]["Tables"]["cards"]["Row"], "item_type" | "quantity_available" | "price">;
+type CountRow = Pick<Database["public"]["Tables"]["cards"]["Row"], "item_type" | "quantity_available" | "price" | "status">;
 
 const Index = () => {
   const { name, phone, setIdentity } = useBuyer();
@@ -30,7 +31,7 @@ const Index = () => {
   const fetchCounts = async () => {
     const { data, error } = await supabase
       .from("cards")
-      .select("item_type, quantity_available, price")
+      .select("item_type, quantity_available, price, status")
       .gt("quantity_available", 0);
     if (data) setRows(data);
     if (error) console.error("Error fetching listing counts:", error);
@@ -124,16 +125,24 @@ const Index = () => {
   }, []);
 
   const countsByType = useMemo(() => {
-    const map: Record<string, { available: number; total: number }> = {};
+    const map: Record<string, { available: number; comingSoon: number; total: number }> = {};
     for (const r of rows) {
-      if (!map[r.item_type]) map[r.item_type] = { available: 0, total: 0 };
+      if (!map[r.item_type]) map[r.item_type] = { available: 0, comingSoon: 0, total: 0 };
       map[r.item_type].total += 1;
-      if (r.quantity_available > 0) map[r.item_type].available += 1;
+      if (isComingSoon(r)) {
+        map[r.item_type].comingSoon += 1;
+      } else if (r.quantity_available > 0) {
+        map[r.item_type].available += 1;
+      }
     }
     return map;
   }, [rows]);
 
-  const availableCount = useMemo(() => rows.filter((r) => r.quantity_available > 0).length, [rows]);
+  const availableCount = useMemo(
+    () => rows.filter((r) => !isComingSoon(r) && r.quantity_available > 0).length,
+    [rows]
+  );
+  const comingSoonCount = useMemo(() => rows.filter((r) => isComingSoon(r)).length, [rows]);
   const totalListedValue = useMemo(
     () => rows.reduce((sum, r) => sum + Number(r.price) * r.quantity_available, 0),
     [rows]
@@ -194,6 +203,15 @@ const Index = () => {
               <span className="w-2 h-2 rounded-full bg-success animate-pulse" />
               <span className="text-sm font-semibold text-success">{availableCount} listings in stock</span>
             </div>
+            {comingSoonCount > 0 && (
+              <Link
+                to="/sealed?status=coming_soon"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 border border-amber-500/40 hover:bg-amber-500/25 transition"
+              >
+                <Clock className="w-3.5 h-3.5 text-amber-400" />
+                <span className="text-sm font-semibold text-amber-300">{comingSoonCount} coming soon</span>
+              </Link>
+            )}
             {!isSaleLive && saleStartTime && (
               <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-primary/15 border border-primary/30">
                 <CountdownTimer targetDate={saleStartTime} onCountdownEnd={() => setIsSaleLive(true)} className="text-primary" />
@@ -222,7 +240,7 @@ const Index = () => {
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
           {CATEGORY_ORDER.map((itemType) => {
             const meta = CATEGORY_META[itemType];
-            const counts = countsByType[itemType] ?? { available: 0, total: 0 };
+            const counts = countsByType[itemType] ?? { available: 0, comingSoon: 0, total: 0 };
             return (
               <Link
                 key={itemType}
@@ -236,11 +254,17 @@ const Index = () => {
                   <p className="font-display font-bold text-lg">{meta.label}</p>
                   <p className="hidden sm:block text-sm text-muted-foreground mt-1">{meta.description}</p>
                 </div>
-                <div className="mt-auto flex items-center gap-2 pt-2">
+                <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-2">
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-success/15 border border-success/30 text-xs font-semibold text-success">
                     <span className="w-1.5 h-1.5 rounded-full bg-success animate-pulse" />
                     {counts.available} in stock
                   </span>
+                  {counts.comingSoon > 0 && (
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-xs font-semibold text-amber-300">
+                      <Clock className="w-3 h-3" />
+                      {counts.comingSoon} soon
+                    </span>
+                  )}
                 </div>
               </Link>
             );

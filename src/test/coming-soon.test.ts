@@ -1,0 +1,56 @@
+import { describe, it, expect } from "vitest";
+import { isComingSoon, isPurchasable, formatInr, buildNotifyWhatsAppLink } from "@/lib/inventory";
+
+describe("coming soon inventory helpers", () => {
+  const comingSoonItem = {
+    id: "abc-123",
+    name: "30th Celebration Ultra-Premium Collection (Day Edition)",
+    status: "coming_soon",
+    category: "Sealed Box / UPC",
+    card_set: "30th Celebration",
+    price: 38000,
+    sale_price: null,
+    quantity_available: 1,
+  };
+
+  const inStockItem = {
+    id: "def-456",
+    name: "Fusion Arts Booster Box",
+    status: "in_stock",
+    category: "Booster Box",
+    card_set: null,
+    price: 34999,
+    sale_price: null,
+    quantity_available: 2,
+  };
+
+  it("identifies coming_soon items correctly", () => {
+    expect(isComingSoon(comingSoonItem)).toBe(true);
+    expect(isComingSoon(inStockItem)).toBe(false);
+    expect(isComingSoon({ status: undefined })).toBe(false);
+    expect(isComingSoon(null)).toBe(false);
+  });
+
+  it("blocks purchasing coming_soon items even with positive stock", () => {
+    expect(isPurchasable(comingSoonItem)).toBe(false);
+    expect(isPurchasable(inStockItem)).toBe(true);
+    expect(isPurchasable({ ...inStockItem, quantity_available: 0 })).toBe(false);
+  });
+
+  it("formats INR prices with Indian comma grouping", () => {
+    expect(formatInr(38000)).toBe("₹38,000");
+    expect(formatInr(19999)).toBe("₹19,999");
+    expect(formatInr(750)).toBe("₹750");
+    expect(formatInr("219999")).toBe("₹2,19,999");
+  });
+
+  it("builds a pre-filled WhatsApp notify link for the SKU", () => {
+    const url = buildNotifyWhatsAppLink(comingSoonItem, "Ash");
+    expect(url).toMatch(/^https:\/\/wa\.me\/918859744828\?text=/);
+    const decoded = decodeURIComponent(url.split("?text=")[1]);
+    expect(decoded).toContain("Ash");
+    expect(decoded).toContain(comingSoonItem.name);
+    expect(decoded).toContain("₹38,000");
+    expect(decoded).toContain("/item/abc-123");
+  });
+});

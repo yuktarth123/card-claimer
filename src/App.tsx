@@ -15,6 +15,7 @@ import BoxBreaks from "./pages/BoxBreaks.tsx";
 import LiveBreak from "./pages/LiveBreak.tsx";
 import LiveBreakChat from "./pages/LiveBreakChat.tsx";
 import Bidding from "./pages/Bidding.tsx";
+import ProductDetail from "./pages/ProductDetail.tsx";
 import { AnalyticsTracker } from "./components/AnalyticsTracker.tsx";
 import { BottomNav, TopNav } from "./components/BottomNav.tsx";
 
@@ -36,6 +37,7 @@ const App = () => (
           <Route path="/singles" element={<Singles />} />
           <Route path="/sealed" element={<Sealed />} />
           <Route path="/accessories" element={<Accessories />} />
+          <Route path="/item/:id" element={<ProductDetail />} />
           <Route path="/breaks" element={<BoxBreaks />} />
           <Route path="/breaks/:breakId" element={<LiveBreak />} />
           <Route path="/breaks/:breakId/chat" element={<LiveBreakChat />} />

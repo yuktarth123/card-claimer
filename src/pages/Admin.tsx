@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Camera, Upload, Search, Trash2, Plus, X, Loader2, Lock, Clock, Edit, Video, Wrench, Filter, ArrowDownWideNarrow, ArrowUpWideNarrow, CheckCircle2, Gift, Trophy, PackageCheck, LogOut, Copy } from "lucide-react";
-import { CURRENCY, SELLER_NAME, CARD_CONDITIONS, ITEM_TYPES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
+import { CURRENCY, SELLER_NAME, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
 import { getCachedUsdToInrRate, refreshUsdToInrRate } from "@/lib/fxRate";
 import { ComboSelect } from "@/components/ComboSelect";
 import { SaleTimeManager } from "@/components/SaleTimeManager";
@@ -30,6 +30,7 @@ import { Switch } from "@/components/ui/switch";
 import { useAdminSession } from "@/hooks/useAdminSession";
 import { AdminLogin } from "@/components/AdminLogin";
 import { cn, parseStorageUrl } from "@/lib/utils";
+import { isComingSoon } from "@/lib/inventory";
 import { prepareVideoForUpload, isPayloadTooLargeError } from "@/lib/videoUpload";
 
 type DbCard = Database["public"]["Tables"]["cards"]["Row"];
@@ -61,6 +62,7 @@ const Admin = () => {
   const [claims, setClaims] = useState<DbClaim[]>([]);
   const [name, setName] = useState("");
   const [itemType, setItemType] = useState<string>("card");
+  const [status, setStatus] = useState<string>("in_stock");
   const [cardSet, setCardSet] = useState("");
   const [cardNumber, setCardNumber] = useState("");
   const [rarity, setRarity] = useState("");
@@ -356,6 +358,7 @@ const Admin = () => {
     setCardNumber("");
     setRarity("");
     setCategory("");
+    setStatus("in_stock");
     setIsPreorder(false);
     setIsVintage(false);
     setPrice("");
@@ -386,6 +389,7 @@ const Admin = () => {
 
   const duplicateListing = (c: DbCard) => {
     setItemType(c.item_type);
+    setStatus(c.status || "in_stock");
     setCardSet(c.card_set ?? "");
     setCardNumber(c.card_number ?? "");
     setRarity(c.rarity ?? "");
@@ -482,6 +486,7 @@ const Admin = () => {
     const { error } = await supabase.from("cards").insert({
       name: name.trim(),
       item_type: itemType,
+      status,
       card_set: cardSet.trim() || null,
       card_number: itemType === "card" || isSlab ? cardNumber.trim() || null : null,
       rarity: itemType === "card" || isSlab ? rarity.trim() || null : null,
@@ -551,8 +556,8 @@ const Admin = () => {
   // it (a 0-stock card with a live hold is reserved, not sold).
   const soldOutCards = useMemo(() => {
     const held = new Set(claims.filter((c) => c.status === "claimed").map((c) => c.card_id));
-    // Pre-orders legitimately sit at 0 stock before arrival -- never treat them as sold.
-    return cards.filter((c) => c.quantity_available <= 0 && !c.is_preorder && !held.has(c.id));
+    // Pre-orders and coming_soon shipments aren't sold out.
+    return cards.filter((c) => c.quantity_available <= 0 && !c.is_preorder && !isComingSoon(c) && !held.has(c.id));
   }, [cards, claims]);
 
   const handleDeleteSoldOut = async () => {
@@ -618,6 +623,24 @@ const Admin = () => {
   const handleEditClick = (card: DbCard) => {
     setEditingCard(card);
     setIsEditDialogOpen(true);
+  };
+
+  const handleFlipStatus = async (card: DbCard, nextStatus: "in_stock" | "coming_soon") => {
+    const { error } = await supabase
+      .from("cards")
+      .update({ status: nextStatus })
+      .eq("id", card.id);
+    if (error) {
+      console.error("Error updating status:", error);
+      toast.error("Failed to update availability status.");
+      return;
+    }
+    toast.success(
+      nextStatus === "in_stock"
+        ? `${card.name} is now LIVE & purchasable!`
+        : `${card.name} moved to Coming Soon.`
+    );
+    fetchCards();
   };
 
   const setDefaultConditions = async () => {
@@ -757,6 +780,17 @@ const Admin = () => {
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {ITEM_TYPES.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* Availability Status */}
+            <div className="space-y-2">
+              <Label>Availability Status</Label>
+              <Select value={status} onValueChange={setStatus}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {INVENTORY_STATUSES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>
@@ -1167,6 +1201,11 @@ const Admin = () => {
                               {ITEM_TYPES.find((t) => t.value === c.item_type)?.label ?? c.item_type}
                             </span>
                           )}
+                          {isComingSoon(c) && (
+                            <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle bg-amber-500 text-slate-950">
+                              Coming Soon
+                            </span>
+                          )}
                           {c.is_preorder && (
                             <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full align-middle bg-secondary text-secondary-foreground">
                               Pre-Order
@@ -1211,7 +1250,18 @@ const Admin = () => {
                           {c.quantity_available} / {c.quantity_total} in stock
                         </p>
                       </div>
-                      <div className="flex gap-1 w-full justify-end sm:w-auto">
+                      <div className="flex items-center gap-1 w-full justify-end sm:w-auto">
+                        {isComingSoon(c) && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleFlipStatus(c, "in_stock")}
+                            className="h-8 text-xs font-bold border-success/50 text-success hover:bg-success/15 hover:text-success"
+                            title="Flip status from coming_soon to in_stock"
+                          >
+                            Go Live
+                          </Button>
+                        )}
                         <Button size="icon" variant="ghost" onClick={() => duplicateListing(c)} title="Duplicate as a new listing">
                           <Copy className="w-4 h-4 text-muted-foreground" />
                         </Button>

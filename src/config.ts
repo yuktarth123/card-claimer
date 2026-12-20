@@ -35,6 +35,14 @@ export const ITEM_TYPES = [
   { value: "accessory", label: "Accessory / Other" },
 ] as const;
 
+export const INVENTORY_STATUSES = [
+  { value: "in_stock", label: "In Stock (Purchasable)" },
+  { value: "coming_soon", label: "Coming Soon / In Transit (Not Purchasable)" },
+] as const;
+
+export const COMING_SOON_BADGE_LABEL = "IN TRANSIT • COMING SOON";
+export const COMING_SOON_BUTTON_LABEL = "Coming Soon — Not Yet Available";
+
 // Matches the Supabase project's storage upload limit (free-tier default).
 // Videos are compressed client-side before upload to try to stay under this,
 // but very long/high-res clips can still exceed it after compression.

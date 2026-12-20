@@ -1,12 +1,14 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CURRENCY, CLAIM_DURATION_MINUTES, ITEM_TYPES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS } from "@/config";
+import { CLAIM_DURATION_MINUTES, ITEM_TYPES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, COMING_SOON_BADGE_LABEL, COMING_SOON_BUTTON_LABEL } from "@/config";
 import type { Database } from "@/integrations/supabase/types";
-import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2 } from "lucide-react";
+import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2, Clock, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { isComingSoon, formatInr, buildNotifyWhatsAppLink } from "@/lib/inventory";
 import ClaimCountdown from "./ClaimCountdown";
 import { addDays, addMinutes, format, isPast } from "date-fns";
 import React, { useState, useMemo, useRef, useEffect } from "react";
+import { Link } from "react-router-dom";
 import MediaCarouselDialog from "./MediaCarouselDialog";
 import { toast } from "sonner";
 
@@ -102,8 +104,9 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
   }, []);
 
   const myTotalClaimed = myClaims.reduce((sum, c) => sum + c.quantity, 0);
-  const soldOut = card.quantity_available <= 0;
-  const isClaimButtonDisabled = disabled || !isSaleLive || soldOut;
+  const comingSoon = isComingSoon(card);
+  const soldOut = !comingSoon && card.quantity_available <= 0;
+  const isClaimButtonDisabled = disabled || comingSoon || !isSaleLive || soldOut;
 
   const allMediaUrls = useMemo(() => {
     const urls: string[] = [];
@@ -165,6 +168,7 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
   }, [card.is_preorder, card.created_at]);
 
   const handleClaimClick = () => {
+    if (comingSoon) return;
     const qty = Math.min(pickQuantity, card.quantity_available);
     if (qty <= 0) return;
     onClaim(card, qty);
@@ -288,18 +292,30 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
             </div>
           )}
           <div className="absolute top-2 right-2 max-w-[calc(42%-6px)] flex flex-col items-end gap-1">
-            {isOnSale && (
+            {!comingSoon && isOnSale && (
               <Badge className="max-w-full px-2 text-[11px] bg-accent text-accent-foreground border-0 shadow-md">
                 <span className="truncate">-{discountPercentage}%</span>
               </Badge>
             )}
-            <Badge className={cn("max-w-full px-2 text-[11px] border-0 shadow-md", soldOut ? "bg-destructive text-destructive-foreground" : "bg-success/90 text-success-foreground")}>
-              <span className="truncate">{soldOut ? "Out of stock" : `${card.quantity_available} left`}</span>
-            </Badge>
+            {comingSoon ? (
+              <Badge className="max-w-full px-2 text-[11px] border-0 shadow-md bg-amber-500/95 text-slate-950 font-bold">
+                <span className="truncate">{card.quantity_available} arriving</span>
+              </Badge>
+            ) : (
+              <Badge className={cn("max-w-full px-2 text-[11px] border-0 shadow-md", soldOut ? "bg-destructive text-destructive-foreground" : "bg-success/90 text-success-foreground")}>
+                <span className="truncate">{soldOut ? "Out of stock" : `${card.quantity_available} left`}</span>
+              </Badge>
+            )}
           </div>
-          {(myTotalClaimed > 0 || card.is_vintage || isSlab || card.is_preorder || (card.condition && !isSlab) || (card.language && card.language !== "English")) && (
+          {(comingSoon || myTotalClaimed > 0 || card.is_vintage || isSlab || card.is_preorder || (card.condition && !isSlab) || (card.language && card.language !== "English")) && (
             <div className="absolute top-2 left-2 max-w-[calc(58%-6px)] flex flex-col items-start gap-1">
-              {card.is_preorder && (
+              {comingSoon && (
+                <Badge className="max-w-full px-2 text-[10px] leading-tight bg-amber-500 text-slate-950 border-0 shadow-md font-extrabold tracking-wide">
+                  <Clock className="w-3 h-3 mr-1 shrink-0" />
+                  <span className="truncate">{COMING_SOON_BADGE_LABEL}</span>
+                </Badge>
+              )}
+              {!comingSoon && card.is_preorder && (
                 <Badge className="max-w-full px-2 text-[11px] bg-secondary text-secondary-foreground border-0 shadow-md">
                   <Truck className="w-3 h-3 mr-1 shrink-0" /> <span className="truncate">Pre-Order</span>
                 </Badge>
@@ -355,7 +371,9 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
 
         <div className="p-3 space-y-2">
           <div>
-            <h3 className="font-bold leading-tight">{card.name}</h3>
+            <Link to={`/item/${card.id}`} className="block group/title">
+              <h3 className="font-bold leading-tight group-hover/title:text-primary transition-colors">{card.name}</h3>
+            </Link>
             {card.item_type !== "card" && !isSlab && (
               <p className="text-xs font-semibold text-secondary-foreground line-clamp-2 break-words">
                 {ITEM_TYPES.find((t) => t.value === card.item_type)?.label ?? card.item_type}
@@ -366,7 +384,7 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
                 {[card.card_set, card.card_number && `#${card.card_number}`, card.rarity, card.category].filter(Boolean).join(" • ")}
               </p>
             )}
-            {arrivalWindow && (
+            {arrivalWindow && !comingSoon && (
               <p className="text-xs font-semibold text-secondary flex items-center gap-1 mt-0.5">
                 <Truck className="w-3 h-3" /> Arrives {arrivalWindow}
               </p>
@@ -376,19 +394,52 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
             )}
           </div>
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-baseline gap-1">
-              {isOnSale && (
-                <span className="text-xs text-muted-foreground line-through">
-                  {CURRENCY}{originalPrice.toFixed(0)}
+            <div className="flex flex-col">
+              {comingSoon && (
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
+                  Est. Drop Price
                 </span>
               )}
-              <span className="font-display font-bold text-lg text-primary tabular-nums">
-                {CURRENCY}{displayPrice.toFixed(0)}
-              </span>
+              <div className="flex items-baseline gap-1">
+                {!comingSoon && isOnSale && (
+                  <span className="text-xs text-muted-foreground line-through">
+                    {formatInr(originalPrice)}
+                  </span>
+                )}
+                <span className="font-display font-bold text-lg text-primary tabular-nums">
+                  {formatInr(comingSoon ? originalPrice : displayPrice)}
+                </span>
+              </div>
             </div>
           </div>
 
-          {!soldOut && (
+          {comingSoon ? (
+            <div className="flex flex-col gap-1.5">
+              <Button
+                size="sm"
+                disabled
+                aria-disabled="true"
+                className="w-full px-2 h-auto min-h-8 py-1.5 text-[11px] sm:text-xs font-bold bg-muted text-muted-foreground border border-border cursor-not-allowed whitespace-normal leading-tight"
+              >
+                {COMING_SOON_BUTTON_LABEL}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                asChild
+                className="w-full h-8 px-2 text-xs font-semibold border-success/40 text-success hover:bg-success/15 hover:text-success"
+              >
+                <a
+                  href={buildNotifyWhatsAppLink(card)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 mr-1 shrink-0" />
+                  <span className="truncate">Notify Me on WhatsApp</span>
+                </a>
+              </Button>
+            </div>
+          ) : !soldOut && (
             // Stacked below sm: at 2-column mobile width, a shrink-0 stepper
             // next to the button leaves too little room for "Coming Soon" to
             // render without truncating (worse once a shimmer ring's padding

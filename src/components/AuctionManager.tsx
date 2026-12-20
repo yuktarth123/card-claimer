@@ -18,6 +18,7 @@ import { CURRENCY, DEFAULT_STARTING_PRICE, DEFAULT_BID_INCREMENT } from "@/confi
 import { AdditionalPhotosField } from "@/components/AdditionalPhotosField";
 import { prepareVideoForUpload, isPayloadTooLargeError } from "@/lib/videoUpload";
 import { parseStorageUrl, buildWhatsAppLink, cn } from "@/lib/utils";
+import { isPurchasable } from "@/lib/inventory";
 import { effectiveAuctionStatus, formatCountdown, AUCTION_RESULT_RETENTION_DAYS, selectPurgeableAuctions } from "@/lib/auction";
 
 type DbCard = Database["public"]["Tables"]["cards"]["Row"];
@@ -71,7 +72,7 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
   const [mode, setMode] = useState<"new" | "existing">("new");
   const [selectedCardId, setSelectedCardId] = useState("");
   const [cardPickerOpen, setCardPickerOpen] = useState(false);
-  const inStockCards = useMemo(() => cards.filter((c) => c.quantity_available > 0), [cards]);
+  const inStockCards = useMemo(() => cards.filter((c) => isPurchasable(c)), [cards]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [startingPrice, setStartingPrice] = useState(String(DEFAULT_STARTING_PRICE));
