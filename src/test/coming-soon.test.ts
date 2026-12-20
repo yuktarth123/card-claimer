@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isComingSoon, isPurchasable, formatInr, buildNotifyWhatsAppLink } from "@/lib/inventory";
+import { isComingSoon, shouldMaskPrice, isPurchasable, formatInr, buildNotifyWhatsAppLink } from "@/lib/inventory";
 
 describe("coming soon inventory helpers", () => {
   const comingSoonItem = {
@@ -44,13 +44,27 @@ describe("coming soon inventory helpers", () => {
     expect(formatInr("219999")).toBe("₹2,19,999");
   });
 
-  it("builds a pre-filled WhatsApp notify link for the SKU", () => {
-    const url = buildNotifyWhatsAppLink(comingSoonItem, "Ash");
+  it("masks price for coming_soon items unless is_preorder is true", () => {
+    expect(shouldMaskPrice({ status: "coming_soon", is_preorder: false })).toBe(true);
+    expect(shouldMaskPrice({ status: "coming_soon", is_preorder: true })).toBe(false);
+    expect(shouldMaskPrice({ status: "in_stock", is_preorder: false })).toBe(false);
+    expect(shouldMaskPrice({ status: "in_stock", is_preorder: true })).toBe(false);
+  });
+
+  it("builds a pre-filled WhatsApp notify link with masked price when not preorder", () => {
+    const url = buildNotifyWhatsAppLink({ ...comingSoonItem, is_preorder: false }, "Ash");
     expect(url).toMatch(/^https:\/\/wa\.me\/918859744828\?text=/);
     const decoded = decodeURIComponent(url.split("?text=")[1]);
     expect(decoded).toContain("Ash");
     expect(decoded).toContain(comingSoonItem.name);
-    expect(decoded).toContain("₹38,000");
+    expect(decoded).toContain("Revealing soon");
+    expect(decoded).not.toContain("₹38,000");
     expect(decoded).toContain("/item/abc-123");
+  });
+
+  it("includes est. drop price in WhatsApp notify link for coming_soon preorder items", () => {
+    const url = buildNotifyWhatsAppLink({ ...comingSoonItem, is_preorder: true }, "Ash");
+    const decoded = decodeURIComponent(url.split("?text=")[1]);
+    expect(decoded).toContain("₹38,000");
   });
 });

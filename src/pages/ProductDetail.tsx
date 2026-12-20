@@ -29,7 +29,7 @@ import {
   SELLER_NAME,
 } from "@/config";
 import { CATEGORY_META } from "@/lib/categoryMeta";
-import { buildNotifyWhatsAppLink, formatInr, isComingSoon } from "@/lib/inventory";
+import { buildNotifyWhatsAppLink, formatInr, isComingSoon, shouldMaskPrice } from "@/lib/inventory";
 import { cn } from "@/lib/utils";
 
 type Card = Database["public"]["Tables"]["cards"]["Row"];
@@ -108,6 +108,7 @@ const ProductDetail = () => {
   }, [card]);
 
   const comingSoon = isComingSoon(card);
+  const maskPrice = shouldMaskPrice(card);
   const soldOut = card ? !comingSoon && card.quantity_available <= 0 : false;
   const categoryMeta = card ? CATEGORY_META[card.item_type as ItemType] : undefined;
   const myPendingClaims = useMemo(() => claims.filter((c) => c.status === "claimed"), [claims]);
@@ -324,21 +325,39 @@ const ProductDetail = () => {
 
             <div className="rounded-2xl border border-border bg-card p-4 space-y-1">
               <p className={cn("text-xs font-semibold uppercase tracking-wider", comingSoon ? "text-amber-400" : "text-muted-foreground")}>
-                {comingSoon ? "Est. Drop Price" : "Price"}
+                {comingSoon ? (maskPrice ? "Drop Price" : "Est. Drop Price") : "Price"}
               </p>
               <div className="flex items-baseline gap-2">
-                {isOnSale && (
-                  <span className="text-base text-muted-foreground line-through tabular-nums">
-                    {formatInr(originalPrice)}
-                  </span>
+                {maskPrice ? (
+                  <div className="flex items-baseline gap-2.5 flex-wrap">
+                    <span
+                      className="font-display font-black text-3xl text-muted-foreground tracking-wider select-none"
+                      aria-label="Price revealed at drop"
+                    >
+                      ₹••,•••
+                    </span>
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300">
+                      Reveals at drop
+                    </span>
+                  </div>
+                ) : (
+                  <>
+                    {isOnSale && (
+                      <span className="text-base text-muted-foreground line-through tabular-nums">
+                        {formatInr(originalPrice)}
+                      </span>
+                    )}
+                    <span className="font-display font-black text-3xl text-primary tabular-nums">
+                      {formatInr(displayPrice)}
+                    </span>
+                  </>
                 )}
-                <span className="font-display font-black text-3xl text-primary tabular-nums">
-                  {formatInr(displayPrice)}
-                </span>
               </div>
               {comingSoon && (
                 <p className="text-xs text-muted-foreground pt-1">
-                  Shipment is currently in transit. Preview this drop now and tap below to get notified on WhatsApp the moment it goes live.
+                  {maskPrice
+                    ? "Shipment is currently in transit. Pricing drops when stock goes live — tap below to get notified on WhatsApp."
+                    : "Pre-order incoming shipment. Tap below to get notified on WhatsApp the moment it goes live."}
                 </p>
               )}
             </div>

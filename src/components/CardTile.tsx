@@ -4,7 +4,7 @@ import { CLAIM_DURATION_MINUTES, ITEM_TYPES, PREORDER_MIN_DAYS, PREORDER_MAX_DAY
 import type { Database } from "@/integrations/supabase/types";
 import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2, Clock, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isComingSoon, formatInr, buildNotifyWhatsAppLink } from "@/lib/inventory";
+import { isComingSoon, shouldMaskPrice, formatInr, buildNotifyWhatsAppLink } from "@/lib/inventory";
 import ClaimCountdown from "./ClaimCountdown";
 import { addDays, addMinutes, format, isPast } from "date-fns";
 import React, { useState, useMemo, useRef, useEffect } from "react";
@@ -105,6 +105,7 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
 
   const myTotalClaimed = myClaims.reduce((sum, c) => sum + c.quantity, 0);
   const comingSoon = isComingSoon(card);
+  const maskPrice = shouldMaskPrice(card);
   const soldOut = !comingSoon && card.quantity_available <= 0;
   const isClaimButtonDisabled = disabled || comingSoon || !isSaleLive || soldOut;
 
@@ -398,18 +399,29 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
             <div className="flex flex-col">
               {comingSoon && (
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
-                  Est. Drop Price
+                  {maskPrice ? "Drop Price" : "Est. Drop Price"}
                 </span>
               )}
               <div className="flex items-baseline gap-1">
-                {!comingSoon && isOnSale && (
-                  <span className="text-xs text-muted-foreground line-through">
-                    {formatInr(originalPrice)}
+                {maskPrice ? (
+                  <span
+                    className="font-display font-bold text-lg text-muted-foreground tracking-wider select-none"
+                    aria-label="Price revealed at drop"
+                  >
+                    ₹••,•••
                   </span>
+                ) : (
+                  <>
+                    {!comingSoon && isOnSale && (
+                      <span className="text-xs text-muted-foreground line-through">
+                        {formatInr(originalPrice)}
+                      </span>
+                    )}
+                    <span className="font-display font-bold text-lg text-primary tabular-nums">
+                      {formatInr(comingSoon ? originalPrice : displayPrice)}
+                    </span>
+                  </>
                 )}
-                <span className="font-display font-bold text-lg text-primary tabular-nums">
-                  {formatInr(comingSoon ? originalPrice : displayPrice)}
-                </span>
               </div>
             </div>
           </div>

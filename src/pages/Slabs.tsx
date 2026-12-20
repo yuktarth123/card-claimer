@@ -14,7 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { SELLER_NAME, VISUAL_TIERS } from "@/config";
 import { CATEGORY_META } from "@/lib/categoryMeta";
 import { cn } from "@/lib/utils";
-import { isComingSoon } from "@/lib/inventory";
+import { isComingSoon, shouldMaskPrice } from "@/lib/inventory";
 import { FilterBar } from "@/components/FilterBar";
 
 type SortOrder = "none" | "price-asc" | "price-desc";
@@ -77,9 +77,19 @@ const Slabs = () => {
     if (comingSoonOnly) filteredCards = filteredCards.filter((c) => isComingSoon(c));
 
     if (sortOrder === "price-asc") {
-      filteredCards = [...filteredCards].sort((a, b) => Number(a.price) - Number(b.price));
+      filteredCards = [...filteredCards].sort((a, b) => {
+        const am = shouldMaskPrice(a) ? 1 : 0;
+        const bm = shouldMaskPrice(b) ? 1 : 0;
+        if (am !== bm) return am - bm;
+        return am ? 0 : Number(a.price) - Number(b.price);
+      });
     } else if (sortOrder === "price-desc") {
-      filteredCards = [...filteredCards].sort((a, b) => Number(b.price) - Number(a.price));
+      filteredCards = [...filteredCards].sort((a, b) => {
+        const am = shouldMaskPrice(a) ? 1 : 0;
+        const bm = shouldMaskPrice(b) ? 1 : 0;
+        if (am !== bm) return am - bm;
+        return am ? 0 : Number(b.price) - Number(a.price);
+      });
     }
 
     // Out-of-stock listings sink to the bottom, but a stable sort keeps
