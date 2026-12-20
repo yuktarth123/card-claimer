@@ -218,7 +218,7 @@ const ProductDetail = () => {
         <div className="absolute inset-0 gradient-hero opacity-20" />
         <div className="relative container py-4 flex items-center gap-3">
           <Link
-            to={categoryMeta?.route ?? "/"}
+            to={categoryMeta ? `${categoryMeta.route}${comingSoon ? "?status=coming_soon" : ""}` : "/"}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/15 border border-primary/30 text-sm font-semibold text-primary hover:bg-primary/25 transition"
           >
             <ChevronLeft className="w-4 h-4" />
@@ -256,12 +256,6 @@ const ProductDetail = () => {
               )}
 
               <div className="absolute top-3 left-3 flex flex-col items-start gap-1.5">
-                {comingSoon && (
-                  <Badge className="px-2.5 py-1 text-xs bg-amber-500 text-slate-950 border-0 shadow-md font-extrabold tracking-wide">
-                    <Clock className="w-3.5 h-3.5 mr-1.5 shrink-0" />
-                    {COMING_SOON_BADGE_LABEL}
-                  </Badge>
-                )}
                 {!comingSoon && card.is_preorder && (
                   <Badge className="px-2.5 py-1 text-xs bg-secondary text-secondary-foreground border-0 shadow-md">
                     <Truck className="w-3.5 h-3.5 mr-1 shrink-0" /> Pre-Order

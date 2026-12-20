@@ -196,7 +196,7 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
   // iOS. Only animate while the card is actually visible (isInView, above).
   const Ring = ({ children }: { children: React.ReactNode }) =>
     tierRingClass ? (
-      <div className={cn("rounded-2xl p-[3px]", tierRingClass, isInView && "animate-gradient-pan")}>{children}</div>
+      <div className={cn("h-full rounded-2xl p-[3px]", tierRingClass, isInView && "animate-gradient-pan")}>{children}</div>
     ) : (
       <>{children}</>
     );
@@ -207,11 +207,17 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
       <div
         id={`card-${card.id}`}
         className={cn(
-          "group relative overflow-hidden rounded-2xl gradient-card-bg border border-border shadow-card-pop animate-fade-in transition-all",
+          "group relative flex flex-col h-full overflow-hidden rounded-2xl gradient-card-bg border border-border shadow-card-pop animate-fade-in transition-all",
           soldOut && myTotalClaimed === 0 && "opacity-60 grayscale",
           myTotalClaimed > 0 && "ring-2 ring-success shadow-claim"
         )}
       >
+        {comingSoon && (
+          <div className="w-full bg-amber-500 text-slate-950 px-2 py-1 text-[10px] font-extrabold tracking-wider uppercase flex items-center justify-center gap-1.5 shrink-0">
+            <Clock className="w-3 h-3 shrink-0" />
+            <span>{COMING_SOON_BADGE_LABEL}</span>
+          </div>
+        )}
         <div
           ref={imageContainerRef}
           className="aspect-[3/4] w-full overflow-hidden bg-muted relative cursor-pointer"
@@ -307,14 +313,8 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
               </Badge>
             )}
           </div>
-          {(comingSoon || myTotalClaimed > 0 || card.is_vintage || isSlab || card.is_preorder || (card.condition && !isSlab) || (card.language && card.language !== "English")) && (
+          {(myTotalClaimed > 0 || card.is_vintage || isSlab || (!comingSoon && card.is_preorder) || (card.condition && !isSlab) || (card.language && card.language !== "English")) && (
             <div className="absolute top-2 left-2 max-w-[calc(58%-6px)] flex flex-col items-start gap-1">
-              {comingSoon && (
-                <Badge className="max-w-full px-2 text-[10px] leading-tight bg-amber-500 text-slate-950 border-0 shadow-md font-extrabold tracking-wide">
-                  <Clock className="w-3 h-3 mr-1 shrink-0" />
-                  <span className="truncate">{COMING_SOON_BADGE_LABEL}</span>
-                </Badge>
-              )}
               {!comingSoon && card.is_preorder && (
                 <Badge className="max-w-full px-2 text-[11px] bg-secondary text-secondary-foreground border-0 shadow-md">
                   <Truck className="w-3 h-3 mr-1 shrink-0" /> <span className="truncate">Pre-Order</span>
@@ -369,13 +369,13 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
           )}
         </div>
 
-        <div className="p-3 space-y-2">
-          <div>
+        <div className="p-3 flex flex-col flex-1 gap-2">
+          <div className="space-y-0.5">
             <Link to={`/item/${card.id}`} className="block group/title">
               <h3 className="font-bold leading-tight group-hover/title:text-primary transition-colors">{card.name}</h3>
             </Link>
             {card.item_type !== "card" && !isSlab && (
-              <p className="text-xs font-semibold text-secondary-foreground line-clamp-2 break-words">
+              <p className="text-xs font-semibold text-secondary line-clamp-2 break-words">
                 {ITEM_TYPES.find((t) => t.value === card.item_type)?.label ?? card.item_type}
               </p>
             )}
@@ -393,6 +393,7 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
               <p className="text-xs text-muted-foreground line-clamp-3 mt-1">{card.slab_description}</p>
             )}
           </div>
+          <div className="mt-auto space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-col">
               {comingSoon && (
@@ -508,6 +509,7 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
               ))}
             </div>
           )}
+          </div>
         </div>
       </div>
       </Ring>
