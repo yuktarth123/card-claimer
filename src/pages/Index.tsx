@@ -235,8 +235,6 @@ const Index = () => {
       </header>
 
       <main className="container py-6">
-        <PromoBar className="mb-6" />
-
         <h2 className="text-lg font-bold mb-3">Shop by category</h2>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-4">
           {CATEGORY_ORDER.map((itemType) => {
@@ -311,6 +309,8 @@ const Index = () => {
         </div>
 
         <InstagramReviewsSection className="mt-8" />
+
+        <PromoBar className="mt-8" />
       </main>
     </div>
   );

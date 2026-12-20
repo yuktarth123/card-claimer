@@ -9,6 +9,9 @@ export const INSTAGRAM_HANDLE = "yankstcg";
 export const INSTAGRAM_PROFILE_URL = `https://www.instagram.com/${INSTAGRAM_HANDLE}/`;
 export const INSTAGRAM_REVIEWS_HIGHLIGHT_URL =
   "https://www.instagram.com/stories/highlights/18572653933005150/";
+export const WHATSAPP_GROUP_LINK =
+  "https://chat.whatsapp.com/DCAoFdgfAP79GmT7vBEXYu";
+export const HOT_WHEELS_SITE_URL = "https://yanks-diecast.vercel.app";
 export const CURRENCY = "₹";
 export const CLAIM_DURATION_MINUTES = 10; // Units must be purchased within this time
 export const FREE_SHIPPING_THRESHOLD = 1500; // Order value above this gets free shipping
