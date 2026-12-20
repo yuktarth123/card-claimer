@@ -73,20 +73,20 @@ const MediaCarouselDialog: React.FC<MediaCarouselDialogProps> = ({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="fixed inset-0 w-screen h-screen p-0 border-none bg-black/80 flex items-center justify-center translate-x-0 translate-y-0 overflow-hidden [&>button]:hidden">
+      <DialogContent className="fixed inset-0 left-0 top-0 z-50 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 items-center justify-center overflow-hidden rounded-none border-none bg-black/90 p-0 shadow-none sm:rounded-none [&>button]:hidden">
         <DialogTitle className="sr-only">Media viewer</DialogTitle>
-        <div>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="absolute top-4 right-4 z-50 text-white hover:bg-white/20 hover:text-white"
-            onClick={() => onOpenChange(false)}
-          >
-            <X className="h-6 w-6" />
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="Close media viewer"
+          className="fixed right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))] z-[60] h-10 w-10 rounded-full bg-black/60 text-white backdrop-blur-sm hover:bg-black/80 hover:text-white"
+          onClick={() => onOpenChange(false)}
+        >
+          <X className="h-5 w-5" />
+        </Button>
 
-        <div className="relative flex-1 flex items-center justify-center w-full h-full">
+        <div className="relative flex h-full w-full flex-1 items-center justify-center p-4 sm:p-10">
           <div className="overflow-hidden w-full h-full flex items-center justify-center" ref={emblaRef}>
             <div className="flex h-full w-full">
               {mediaUrls.map((url, index) => (
@@ -99,13 +99,13 @@ const MediaCarouselDialog: React.FC<MediaCarouselDialogProps> = ({
                       loop
                       muted
                       playsInline
-                      className="w-full h-full max-w-full max-h-full object-contain rounded-lg shadow-lg"
+                      className="max-h-full max-w-full object-contain rounded-lg shadow-lg"
                     />
                   ) : (
                     <img
                       src={url}
                       alt={`Card media ${index + 1}`}
-                      className="w-full h-full max-w-full max-h-full object-contain rounded-lg shadow-lg"
+                      className="max-h-full max-w-full object-contain rounded-lg shadow-lg"
                     />
                   )}
                 </div>
@@ -116,28 +116,34 @@ const MediaCarouselDialog: React.FC<MediaCarouselDialogProps> = ({
           {mediaUrls.length > 1 && (
             <>
               <Button
+                type="button"
                 variant="ghost"
                 size="icon"
+                aria-label="Previous image"
                 onClick={scrollPrev}
-                className="absolute left-4 top-1/2 -translate-y-1/2 z-10 text-white hover:bg-white/20 hover:text-white"
+                className="fixed left-3 top-1/2 z-[60] h-10 w-10 -translate-y-1/2 rounded-full bg-black/60 text-white hover:bg-black/80 hover:text-white"
               >
-                <ChevronLeft className="h-8 w-8" />
+                <ChevronLeft className="h-6 w-6" />
               </Button>
               <Button
+                type="button"
                 variant="ghost"
                 size="icon"
+                aria-label="Next image"
                 onClick={scrollNext}
-                className="absolute right-4 top-1/2 -translate-y-1/2 z-10 text-white hover:bg-white/20 hover:text-white"
+                className="fixed right-3 top-1/2 z-[60] h-10 w-10 -translate-y-1/2 rounded-full bg-black/60 text-white hover:bg-black/80 hover:text-white"
               >
-                <ChevronRight className="h-8 w-8" />
+                <ChevronRight className="h-6 w-6" />
               </Button>
 
-              <div className="absolute bottom-4 left-0 right-0 flex justify-center gap-2 z-10">
+              <div className="fixed bottom-6 left-0 right-0 z-[60] flex justify-center gap-2">
                 {scrollSnaps.map((_, index) => (
                   <button
                     key={index}
+                    type="button"
+                    aria-label={`Go to image ${index + 1}`}
                     className={cn(
-                      "w-2 h-2 rounded-full bg-white/50 transition-colors",
+                      "w-2.5 h-2.5 rounded-full bg-white/40 transition-colors",
                       index === selectedIndex && "bg-white"
                     )}
                     onClick={() => scrollTo(index)}
