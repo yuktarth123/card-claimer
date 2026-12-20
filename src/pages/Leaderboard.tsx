@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -42,6 +43,7 @@ const rankIcon = (rank: number) => {
 };
 
 const Leaderboard = () => {
+  const [searchParams] = useSearchParams();
   const [sales, setSales] = useState<SaleRow[]>([]);
   const [view, setView] = useState<string>(""); // sale id or MONTHLY
   const [rows, setRows] = useState<Row[]>([]);
@@ -72,17 +74,55 @@ const Leaderboard = () => {
       setMonthly((settingsData as MonthlyPrize | null) ?? null);
       const monthlyEnabled = (settingsData as MonthlyPrize | null)?.monthly_leaderboard_enabled ?? true;
 
-      // Default: this month's board (if the admin has it enabled) → live sale →
-      // most recent past sale.
+      // Default: honour ?view=monthly or ?sale=<id> when linking from Admin,
+      // else this month's board (when enabled), live sale, or latest past sale.
+      const requestedSale = searchParams.get("sale");
+      const requestedView = searchParams.get("view");
       const active = list.find((s) => !s.ended_at);
       const fallback = list[0];
-      setView(monthlyEnabled ? MONTHLY : active?.id ?? fallback?.id ?? "");
+      if (requestedSale && list.some((s) => s.id === requestedSale)) {
+        setView(requestedSale);
+      } else if (requestedView === "monthly" && monthlyEnabled) {
+        setView(MONTHLY);
+      } else {
+        setView(monthlyEnabled ? MONTHLY : active?.id ?? fallback?.id ?? "");
+      }
       setLoading(false);
     })();
+
+    const settingsCh = supabase
+      .channel("leaderboard-app-settings")
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "app_settings", filter: "id=eq.1" },
+        (payload) => {
+          const next = payload.new as MonthlyPrize;
+          const nextEnabled = next.monthly_leaderboard_enabled ?? true;
+          setMonthly({
+            prize_rank_1_text: next.prize_rank_1_text ?? null,
+            prize_rank_1_image_url: next.prize_rank_1_image_url ?? null,
+            monthly_leaderboard_enabled: nextEnabled,
+          });
+          if (!nextEnabled) {
+            setView((prev) => (prev === MONTHLY ? "" : prev));
+          }
+        }
+      )
+      .subscribe();
+
     return () => {
       mounted = false;
+      supabase.removeChannel(settingsCh);
     };
-  }, []);
+  }, [searchParams]);
+
+  // If monthly is disabled via realtime while selected, switch to the active/latest sale.
+  useEffect(() => {
+    if (!view && !loading && sales.length > 0) {
+      const active = sales.find((s) => !s.ended_at);
+      setView(active?.id ?? sales[0].id);
+    }
+  }, [view, loading, sales]);
 
   // Load rows whenever view changes
   useEffect(() => {

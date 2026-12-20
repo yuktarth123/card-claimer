@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { prepareImageForUpload } from "@/lib/imagePrep";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
-import { Loader2, Play, StopCircle, Calendar, Gift, Upload, X } from "lucide-react";
+import { Loader2, Play, StopCircle, Calendar, Gift, Upload, X, ExternalLink } from "lucide-react";
 
 type SaleRow = {
   id: string;
@@ -27,6 +28,9 @@ export function SaleManager() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [prizeText, setPrizeText] = useState("");
   const [prizeImageUrl, setPrizeImageUrl] = useState<string | null>(null);
+  const [savedPrizeText, setSavedPrizeText] = useState("");
+  const [savedPrizeImageUrl, setSavedPrizeImageUrl] = useState<string | null>(null);
+  const [photoUrlInput, setPhotoUrlInput] = useState("");
   const [uploading, setUploading] = useState(false);
   const [savingPrize, setSavingPrize] = useState(false);
 
@@ -53,8 +57,11 @@ export function SaleManager() {
     // elsewhere in the console (the Live Listings panel), which wouldn't
     // otherwise touch this component's state.
     const channel = supabase
-      .channel("sale-manager-transactions")
+      .channel("sale-manager-changes")
       .on("postgres_changes", { event: "*", schema: "public", table: "transactions" }, () => {
+        refresh();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "sales" }, () => {
         refresh();
       })
       .subscribe();
@@ -96,30 +103,64 @@ export function SaleManager() {
   };
 
   const openPrizeEditor = (sale: SaleRow) => {
+    if (editingId === sale.id) {
+      closePrizeEditor();
+      return;
+    }
+    const textVal = sale.prize_text ?? "";
+    const imgVal = sale.prize_image_url ?? null;
     setEditingId(sale.id);
-    setPrizeText(sale.prize_text ?? "");
-    setPrizeImageUrl(sale.prize_image_url ?? null);
+    setPrizeText(textVal);
+    setPrizeImageUrl(imgVal);
+    setSavedPrizeText(textVal);
+    setSavedPrizeImageUrl(imgVal);
+    setPhotoUrlInput("");
   };
 
   const closePrizeEditor = () => {
     setEditingId(null);
     setPrizeText("");
     setPrizeImageUrl(null);
+    setSavedPrizeText("");
+    setSavedPrizeImageUrl(null);
+    setPhotoUrlInput("");
   };
+
+  const isPrizeDirty = prizeText.trim() !== savedPrizeText.trim() || prizeImageUrl !== savedPrizeImageUrl;
 
   const handleUpload = async (file: File) => {
     if (!file || !editingId) return;
     setUploading(true);
-    const ext = file.name.split(".").pop() || "jpg";
+    let prepared: File;
+    try {
+      prepared = await prepareImageForUpload(file);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Image processing failed");
+      setUploading(false);
+      return;
+    }
+    const ext = prepared.name.split(".").pop() || "jpg";
     const path = `sale-${editingId}-${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("prize-images").upload(path, file, { upsert: true });
+    const { error } = await supabase.storage.from("prize-images").upload(path, prepared, {
+      cacheControl: "31536000",
+      upsert: true,
+    });
     if (error) {
+      console.error("Sale prize upload error:", error);
       toast.error(error.message);
     } else {
       const { data } = supabase.storage.from("prize-images").getPublicUrl(path);
       setPrizeImageUrl(data.publicUrl);
+      toast.success("Image uploaded. Click Save prize to publish.");
     }
     setUploading(false);
+  };
+
+  const applyPhotoUrl = () => {
+    const trimmed = photoUrlInput.trim();
+    if (!trimmed) return;
+    setPrizeImageUrl(trimmed);
+    setPhotoUrlInput("");
   };
 
   const handleSavePrize = async () => {
@@ -150,12 +191,13 @@ export function SaleManager() {
       />
       <Label className="text-xs">Prize image</Label>
       {prizeImageUrl ? (
-        <div className="relative w-32 h-20 rounded-md overflow-hidden border border-border">
-          <img src={prizeImageUrl} alt="Prize" className="w-full h-full object-cover" />
+        <div className="relative w-40 h-28 rounded-md overflow-hidden border border-border bg-white/95">
+          <img src={prizeImageUrl} alt="Prize" className="w-full h-full object-contain p-1" />
           <button
             type="button"
+            aria-label="Remove prize image"
             onClick={() => setPrizeImageUrl(null)}
-            className="absolute top-0.5 right-0.5 bg-background/80 rounded-full p-0.5"
+            className="absolute top-1 right-1 bg-destructive text-destructive-foreground rounded-full p-1"
           >
             <X className="w-3 h-3" />
           </button>
@@ -173,14 +215,34 @@ export function SaleManager() {
           />
         </label>
       )}
-      <div className="flex gap-2 pt-1">
-        <Button size="sm" onClick={handleSavePrize} disabled={savingPrize}>
+      <div className="flex gap-2">
+        <Input
+          value={photoUrlInput}
+          onChange={(e) => setPhotoUrlInput(e.target.value)}
+          placeholder="…or paste an image URL"
+          className="h-8 text-xs"
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && photoUrlInput.trim()) {
+              e.preventDefault();
+              applyPhotoUrl();
+            }
+          }}
+        />
+        <Button type="button" size="sm" variant="secondary" className="h-8 text-xs" onClick={applyPhotoUrl}>
+          Use URL
+        </Button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <Button size="sm" onClick={handleSavePrize} disabled={savingPrize || uploading || !isPrizeDirty}>
           {savingPrize && <Loader2 className="w-3 h-3 mr-1 animate-spin" />}
           Save prize
         </Button>
         <Button size="sm" variant="ghost" onClick={closePrizeEditor}>
           Cancel
         </Button>
+        {isPrizeDirty && (
+          <span className="text-xs font-semibold text-amber-400">Unsaved changes</span>
+        )}
       </div>
     </div>
   );
@@ -204,13 +266,18 @@ export function SaleManager() {
                   {active.prize_text || active.prize_image_url ? " · 🎁 prize set" : " · no prize set"}
                 </p>
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button variant="outline" size="sm" asChild>
+                  <a href={`/leaderboard?sale=${active.id}`} target="_blank" rel="noopener noreferrer">
+                    View <ExternalLink className="w-3.5 h-3.5 ml-1" />
+                  </a>
+                </Button>
                 <Button onClick={() => openPrizeEditor(active)} variant="outline" size="sm">
                   <Gift className="w-4 h-4 mr-1" /> Prize
                 </Button>
-                <Button onClick={handleEnd} variant="destructive" disabled={busy}>
+                <Button onClick={handleEnd} variant="destructive" size="sm" disabled={busy}>
                   {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <StopCircle className="w-4 h-4 mr-2" />}
-                  End sale & reset leaderboard
+                  End sale & archive
                 </Button>
               </div>
             </div>
@@ -221,9 +288,15 @@ export function SaleManager() {
             <Label>Start a new sale</Label>
             <div className="flex gap-2">
               <Input
-                placeholder="Sale name (e.g. May Drop)"
+                placeholder="Sale name (e.g. December Drop)"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && newName.trim() && !busy) {
+                    e.preventDefault();
+                    handleStart();
+                  }
+                }}
               />
               <Button onClick={handleStart} disabled={busy} className="gradient-gold text-primary-foreground font-bold">
                 {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Play className="w-4 h-4 mr-2" />}
@@ -266,7 +339,12 @@ export function SaleManager() {
                         <span className="text-xs text-muted-foreground">
                           {s.transaction_count} sales · {Math.round(s.total_xp)} XP
                         </span>
-                        <Button size="sm" variant="ghost" onClick={() => openPrizeEditor(s)}>
+                        <Button size="icon" variant="ghost" className="h-7 w-7" asChild title="View this sale's leaderboard">
+                          <a href={`/leaderboard?sale=${s.id}`} target="_blank" rel="noopener noreferrer">
+                            <ExternalLink className="w-3.5 h-3.5" />
+                          </a>
+                        </Button>
+                        <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openPrizeEditor(s)} title="Edit prize">
                           <Gift className="w-3.5 h-3.5" />
                         </Button>
                       </div>

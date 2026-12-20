@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Camera, Upload, Search, Trash2, Plus, X, Loader2, Lock, Clock, Edit, Video, Wrench, Filter, ArrowDownWideNarrow, ArrowUpWideNarrow, CheckCircle2, Gift, Trophy, PackageCheck, LogOut, Copy } from "lucide-react";
+import { Camera, Upload, Search, Trash2, Plus, X, Loader2, Lock, Clock, Edit, Video, Wrench, Filter, ArrowDownWideNarrow, ArrowUpWideNarrow, CheckCircle2, Gift, Trophy, PackageCheck, LogOut, Copy, ExternalLink } from "lucide-react";
 import { CURRENCY, SELLER_NAME, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
 import { getCachedUsdToInrRate, refreshUsdToInrRate } from "@/lib/fxRate";
 import { ComboSelect } from "@/components/ComboSelect";
@@ -706,6 +706,7 @@ const Admin = () => {
             <TabsTrigger value="breaks" className="shrink-0">Box Breaks</TabsTrigger>
             <TabsTrigger value="auctions" className="shrink-0">Auctions</TabsTrigger>
             <TabsTrigger value="sales" className="shrink-0">Sales History</TabsTrigger>
+            <TabsTrigger value="leaderboard" className="shrink-0">Leaderboard</TabsTrigger>
             <TabsTrigger value="stats" className="shrink-0">Statistics</TabsTrigger>
             <TabsTrigger value="setup" className="shrink-0">Sale Setup</TabsTrigger>
           </TabsList>
@@ -716,6 +717,11 @@ const Admin = () => {
 
           <TabsContent value="auctions">
             <AuctionManager cards={cards} />
+          </TabsContent>
+
+          <TabsContent value="leaderboard" className="grid lg:grid-cols-2 gap-6 [&>*]:min-w-0">
+            <PrizeEditor />
+            <SaleManager />
           </TabsContent>
 
           <TabsContent value="setup" className="grid lg:grid-cols-2 gap-6 [&>*]:min-w-0">
@@ -756,10 +762,6 @@ const Admin = () => {
             </div>
           </CardContent>
         </Card>
-
-        <PrizeEditor />
-
-        <SaleManager />
 
         <SiteWideSaleManager />
           </TabsContent>
@@ -1340,68 +1342,114 @@ export default Admin;
 function PrizeEditor() {
   const [text, setText] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [savedText, setSavedText] = useState("");
+  const [savedImageUrl, setSavedImageUrl] = useState<string | null>(null);
+  const [photoUrlInput, setPhotoUrlInput] = useState("");
   const [enabled, setEnabled] = useState(true);
+  const [loading, setLoading] = useState(true);
   const [togglingEnabled, setTogglingEnabled] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    let mounted = true;
     (async () => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("app_settings")
         .select("prize_rank_1_text, prize_rank_1_image_url, monthly_leaderboard_enabled")
         .eq("id", 1)
         .maybeSingle();
-      if (data) {
-        setText(data.prize_rank_1_text ?? "");
-        setImageUrl(data.prize_rank_1_image_url ?? null);
-        setEnabled((data as any).monthly_leaderboard_enabled ?? true);
+      if (!mounted) return;
+      if (error) {
+        console.error("Error loading leaderboard settings:", error);
+        toast.error(error.message || "Failed to load leaderboard settings.");
+      } else if (data) {
+        const loadedText = data.prize_rank_1_text ?? "";
+        const loadedImage = data.prize_rank_1_image_url ?? null;
+        setText(loadedText);
+        setImageUrl(loadedImage);
+        setSavedText(loadedText);
+        setSavedImageUrl(loadedImage);
+        setEnabled(data.monthly_leaderboard_enabled ?? true);
       }
+      setLoading(false);
     })();
+    return () => {
+      mounted = false;
+    };
   }, []);
+
+  const isDirty = text.trim() !== savedText.trim() || imageUrl !== savedImageUrl;
 
   const handleUpload = async (file: File | null) => {
     if (!file) return;
     setUploading(true);
-    const path = `prize-${Date.now()}-${Math.random().toString(36).slice(2)}.${file.name.split(".").pop() || "jpg"}`;
-    const { error: upErr } = await supabase.storage.from("prize-images").upload(path, file, {
-      cacheControl: "3600",
+    let prepared: File;
+    try {
+      prepared = await prepareImageForUpload(file);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Image processing failed");
+      setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
+    const ext = prepared.name.split(".").pop() || "jpg";
+    const path = `prize-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
+    const { error: upErr } = await supabase.storage.from("prize-images").upload(path, prepared, {
+      cacheControl: "31536000",
       upsert: false,
     });
     if (upErr) {
-      toast.error("Image upload failed");
+      console.error("Prize image upload error:", upErr);
+      toast.error(upErr.message || "Image upload failed");
       setUploading(false);
+      if (fileRef.current) fileRef.current.value = "";
       return;
     }
     const { data } = supabase.storage.from("prize-images").getPublicUrl(path);
     setImageUrl(data.publicUrl);
     setUploading(false);
-    toast.success("Image uploaded");
+    if (fileRef.current) fileRef.current.value = "";
+    toast.success("Image uploaded. Click Save Prize to publish.");
+  };
+
+  const applyPhotoUrl = () => {
+    const trimmed = photoUrlInput.trim();
+    if (!trimmed) return;
+    setImageUrl(trimmed);
+    setPhotoUrlInput("");
   };
 
   const save = async () => {
+    if (loading) return;
     setSaving(true);
+    const nextText = text.trim();
     const { error } = await supabase
       .from("app_settings")
-      .upsert({ id: 1, prize_rank_1_text: text, prize_rank_1_image_url: imageUrl }, { onConflict: "id" });
+      .upsert({ id: 1, prize_rank_1_text: nextText, prize_rank_1_image_url: imageUrl }, { onConflict: "id" });
     setSaving(false);
     if (error) {
-      console.error(error);
-      toast.error("Failed to save prize");
+      console.error("Error saving prize:", error);
+      toast.error(error.message || "Failed to save prize");
     } else {
-      toast.success("Prize updated!");
+      setText(nextText);
+      setSavedText(nextText);
+      setSavedImageUrl(imageUrl);
+      toast.success("Monthly prize saved!");
     }
   };
 
   const toggleEnabled = async (next: boolean) => {
+    if (loading) return;
     setTogglingEnabled(true);
     const { error } = await supabase
       .from("app_settings")
-      .upsert({ id: 1, monthly_leaderboard_enabled: next } as any, { onConflict: "id" });
+      .upsert({ id: 1, monthly_leaderboard_enabled: next }, { onConflict: "id" });
     setTogglingEnabled(false);
     if (error) {
-      toast.error("Failed to update visibility");
+      console.error("Error updating leaderboard visibility:", error);
+      toast.error(error.message || "Failed to update visibility");
     } else {
       setEnabled(next);
       toast.success(next ? "Monthly leaderboard is now visible" : "Monthly leaderboard hidden");
@@ -1410,72 +1458,108 @@ function PrizeEditor() {
 
   return (
     <Card className="gradient-card-bg border-border lg:col-span-2">
-      <CardHeader>
+      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
         <CardTitle className="flex items-center gap-2">
           <Trophy className="w-5 h-5 text-primary" /> Monthly Leaderboard Prize
         </CardTitle>
+        <Button size="sm" variant="outline" asChild>
+          <a href="/leaderboard?view=monthly" target="_blank" rel="noopener noreferrer">
+            View Board <ExternalLink className="w-3.5 h-3.5 ml-1.5" />
+          </a>
+        </Button>
       </CardHeader>
-      <CardContent className="space-y-3">
+      <CardContent className="space-y-4">
         <div className="flex items-center justify-between rounded-lg border border-border p-3 bg-background/40">
-          <div className="min-w-0">
+          <div className="min-w-0 pr-3">
             <Label className="text-sm">Show monthly leaderboard publicly</Label>
             <p className="text-xs text-muted-foreground">
               When off, the monthly tab and prize are hidden on /leaderboard. Per-sale leaderboards stay visible.
             </p>
           </div>
-          <Switch checked={enabled} onCheckedChange={toggleEnabled} disabled={togglingEnabled} />
+          <Switch checked={enabled} onCheckedChange={toggleEnabled} disabled={loading || togglingEnabled} />
         </div>
-        <div className="grid md:grid-cols-2 gap-4">
-          <div className="space-y-2">
-            <Label>Prize Description</Label>
-            <Textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="e.g. Surprise booster box + a graded chase pull for the top spending trainer of the month!"
-              rows={5}
-              maxLength={500}
-            />
-            <p className="text-xs text-muted-foreground">Shown publicly on /leaderboard.</p>
+        {loading ? (
+          <div className="flex items-center justify-center py-8 text-muted-foreground">
+            <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading leaderboard settings…
           </div>
-          <div className="space-y-2">
-            <Label>Prize Image</Label>
-            {imageUrl ? (
-              <div className="relative aspect-video w-full rounded-lg overflow-hidden border border-border">
-                <img src={imageUrl} alt="Prize" className="w-full h-full object-cover" />
-                <Button
-                  size="icon"
-                  variant="destructive"
-                  className="absolute top-2 right-2 h-7 w-7"
-                  onClick={() => setImageUrl(null)}
-                >
-                  <X className="w-4 h-4" />
-                </Button>
+        ) : (
+          <>
+            <div className="grid md:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>Prize Description</Label>
+                <Textarea
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="e.g. Surprise booster box + a graded chase pull for the top spending trainer of the month!"
+                  rows={5}
+                  maxLength={500}
+                />
+                <p className="text-xs text-muted-foreground">Shown publicly on /leaderboard. All completed sales this month count toward monthly XP.</p>
               </div>
-            ) : (
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading}
-                className="w-full"
-              >
-                {uploading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Gift className="w-4 h-4 mr-2" />}
-                Upload prize image
+              <div className="space-y-2">
+                <Label>Prize Image</Label>
+                {imageUrl ? (
+                  <div className="relative aspect-video w-full rounded-lg overflow-hidden border border-border bg-white/95">
+                    <img src={imageUrl} alt="Prize" className="w-full h-full object-contain p-1" />
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="destructive"
+                      aria-label="Remove prize image"
+                      className="absolute top-2 right-2 h-7 w-7"
+                      onClick={() => setImageUrl(null)}
+                    >
+                      <X className="w-4 h-4" />
+                    </Button>
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => fileRef.current?.click()}
+                    disabled={uploading}
+                    className="w-full"
+                  >
+                    {uploading ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Gift className="w-4 h-4 mr-2" />}
+                    {uploading ? "Uploading…" : "Upload prize image"}
+                  </Button>
+                )}
+                <div className="flex gap-2">
+                  <Input
+                    value={photoUrlInput}
+                    onChange={(e) => setPhotoUrlInput(e.target.value)}
+                    placeholder="…or paste an image URL"
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && photoUrlInput.trim()) {
+                        e.preventDefault();
+                        applyPhotoUrl();
+                      }
+                    }}
+                  />
+                  <Button type="button" variant="secondary" onClick={applyPhotoUrl}>
+                    Use URL
+                  </Button>
+                </div>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => handleUpload(e.target.files?.[0] || null)}
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button onClick={save} disabled={saving || uploading || !isDirty} className="gradient-gold text-primary-foreground font-bold">
+                {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
+                Save Prize
               </Button>
-            )}
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => handleUpload(e.target.files?.[0] || null)}
-            />
-          </div>
-        </div>
-        <Button onClick={save} disabled={saving} className="gradient-gold text-primary-foreground font-bold">
-          {saving ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-          Save Prize
-        </Button>
+              {isDirty && (
+                <span className="text-xs font-semibold text-amber-400">Unsaved changes</span>
+              )}
+            </div>
+          </>
+        )}
       </CardContent>
     </Card>
   );
