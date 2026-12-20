@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Eye, Users, Clock, CalendarDays, Smartphone, Chrome, MonitorSmartphone, Link2, FileText, Bell, MessageCircle, Package } from "lucide-react";
+import { Loader2, Eye, Users, Clock, CalendarDays, Smartphone, Chrome, MonitorSmartphone, Link2, FileText, Bell, MessageCircle, Package, Download } from "lucide-react";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid } from "recharts";
 import { format } from "date-fns";
 import { buildWhatsAppLink } from "@/lib/utils";
+import { downloadCsv } from "@/lib/csv";
 import { SELLER_NAME } from "@/config";
 import { Button } from "@/components/ui/button";
 import { NotifyOptInsDialog } from "@/components/NotifyOptInsDialog";
@@ -225,7 +226,7 @@ export function AnalyticsDashboard() {
                   tickMargin={8}
                   minTickGap={24}
                 />
-                <YAxis tickLine={false} axisLine={false} tickMargin={4} allowDecimals={false} width={32} />
+                <YAxis tickLine={false} axisLine={false} tickMargin={4} allowDecimals={false} width={44} />
                 <ChartTooltip
                   cursor={{ stroke: "hsl(var(--border))", strokeWidth: 1 }}
                   content={<ChartTooltipContent labelFormatter={(v) => format(new Date(v as string), "MMM d, yyyy")} />}
@@ -247,9 +248,32 @@ export function AnalyticsDashboard() {
 
       {/* Coming Soon WhatsApp Notification Opt-Ins */}
       <div className="space-y-4 pt-2 border-t border-border">
-        <div className="flex items-center gap-2 pt-2">
-          <Bell className="w-5 h-5 text-amber-400" />
-          <h2 className="text-lg font-bold">Coming Soon WhatsApp Opt-Ins</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
+          <div className="flex items-center gap-2">
+            <Bell className="w-5 h-5 text-amber-400" />
+            <h2 className="text-lg font-bold">Coming Soon WhatsApp Opt-Ins</h2>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={recentOptIns.length === 0}
+            onClick={() =>
+              downloadCsv(
+                `yanks-tcg-opt-ins-${days}d.csv`,
+                ["Product", "Buyer Name", "Phone", "Source", "Created At"],
+                recentOptIns.map((r) => [
+                  r.card_name,
+                  r.buyer_name ?? "",
+                  r.buyer_phone ?? "",
+                  r.source,
+                  r.created_at,
+                ])
+              )
+            }
+          >
+            <Download className="w-3.5 h-3.5 mr-1.5" /> Export CSV
+          </Button>
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { ConfirmDialog, type ConfirmState } from "@/components/ConfirmDialog";
 import { toast } from "sonner";
-import { Loader2, Play, StopCircle, Calendar, Gift, Upload, X, ExternalLink } from "lucide-react";
+import { Loader2, Play, StopCircle, Calendar, Gift, Upload, X, ExternalLink, Trash2 } from "lucide-react";
 
 type SaleRow = {
   id: string;
@@ -33,6 +34,7 @@ export function SaleManager() {
   const [photoUrlInput, setPhotoUrlInput] = useState("");
   const [uploading, setUploading] = useState(false);
   const [savingPrize, setSavingPrize] = useState(false);
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
   const refresh = async () => {
     const { data, error } = await supabase.rpc("list_sales");
@@ -89,17 +91,43 @@ export function SaleManager() {
     }
   };
 
-  const handleEnd = async () => {
+  const handleEnd = () => {
     if (!active) return;
-    if (!confirm(`End "${active.name}"? Per-sale leaderboard will be archived. Monthly view is unaffected.`)) return;
-    setBusy(true);
-    const { error } = await supabase.rpc("end_active_sale");
-    setBusy(false);
-    if (error) toast.error(error.message);
-    else {
-      toast.success("Sale ended. Leaderboard reset for the next sale.");
-      refresh();
-    }
+    setConfirmState({
+      title: `End "${active.name}"?`,
+      description: "The per-sale leaderboard will be archived. The monthly leaderboard is unaffected.",
+      confirmLabel: "End sale & archive",
+      destructive: true,
+      onConfirm: async () => {
+        setBusy(true);
+        const { error } = await supabase.rpc("end_active_sale");
+        setBusy(false);
+        if (error) toast.error(error.message);
+        else {
+          toast.success("Sale ended and archived.");
+          refresh();
+        }
+      },
+    });
+  };
+
+  const handleDeleteEmptySale = (sale: SaleRow) => {
+    setConfirmState({
+      title: `Delete "${sale.name}"?`,
+      description: "This sale event has 0 recorded transactions and will be permanently removed.",
+      confirmLabel: "Delete sale",
+      destructive: true,
+      onConfirm: async () => {
+        setBusy(true);
+        const { error } = await supabase.rpc("admin_delete_empty_sale", { _sale_id: sale.id });
+        setBusy(false);
+        if (error) toast.error(error.message);
+        else {
+          toast.success(`Deleted "${sale.name}"`);
+          refresh();
+        }
+      },
+    });
   };
 
   const openPrizeEditor = (sale: SaleRow) => {
@@ -347,6 +375,17 @@ export function SaleManager() {
                         <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openPrizeEditor(s)} title="Edit prize">
                           <Gift className="w-3.5 h-3.5" />
                         </Button>
+                        {s.transaction_count === 0 && (
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-7 w-7 text-destructive hover:bg-destructive/15 hover:text-destructive"
+                            onClick={() => handleDeleteEmptySale(s)}
+                            title="Delete empty sale"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </Button>
+                        )}
                       </div>
                     </div>
                     {editingId === s.id && renderPrizeEditor(s)}
@@ -356,6 +395,7 @@ export function SaleManager() {
           )}
         </div>
       </CardContent>
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </Card>
   );
 }

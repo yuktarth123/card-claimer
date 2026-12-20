@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Camera, Upload, Search, Trash2, Plus, X, Loader2, Lock, Clock, Edit, Video, Wrench, Filter, ArrowDownWideNarrow, ArrowUpWideNarrow, CheckCircle2, Gift, Trophy, PackageCheck, LogOut, Copy, ExternalLink } from "lucide-react";
+import { Camera, Upload, Search, Trash2, Plus, Minus, X, Loader2, Lock, Clock, Edit, Video, Wrench, Filter, ArrowDownWideNarrow, ArrowUpWideNarrow, CheckCircle2, Gift, Trophy, PackageCheck, LogOut, Copy, ExternalLink, Gavel, MessageCircle, IndianRupee } from "lucide-react";
 import { CURRENCY, SELLER_NAME, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
 import { getCachedUsdToInrRate, refreshUsdToInrRate } from "@/lib/fxRate";
 import { ComboSelect } from "@/components/ComboSelect";
@@ -16,6 +16,7 @@ import { SaleTimeManager } from "@/components/SaleTimeManager";
 import AppLogo from "@/components/AppLogo";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EditCardDialog } from "@/components/EditCardDialog";
+import { ConfirmDialog, type ConfirmState } from "@/components/ConfirmDialog";
 import { NotifyOptInsDialog, type OptInRecipient } from "@/components/NotifyOptInsDialog";
 import { AdditionalPhotosField } from "@/components/AdditionalPhotosField";
 import { Textarea } from "@/components/ui/textarea";
@@ -37,6 +38,8 @@ import { prepareVideoForUpload, isPayloadTooLargeError } from "@/lib/videoUpload
 type DbCard = Database["public"]["Tables"]["cards"]["Row"];
 type DbClaim = Database["public"]["Tables"]["claims"]["Row"];
 type PriceFilter = "all" | "under-100" | "100-500" | "500-1000" | "1000-plus";
+type StatusFilter = "all" | "in_stock" | "coming_soon" | "sold_out" | "pending_claims";
+type ItemTypeFilter = "all" | "card" | "slab" | "sealed_product" | "accessory";
 type SortOrder = "newest" | "price-asc" | "price-desc";
 
 // Best-effort match between a vision-identified card and the TCG API's
@@ -113,7 +116,19 @@ const Admin = () => {
     recipients: OptInRecipient[];
     goLiveOnConfirm: boolean;
   } | null>(null);
+  const [activeTab, setActiveTab] = useState("listings");
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
+  const [adjustingStockId, setAdjustingStockId] = useState<string | null>(null);
+  const [interestCountsByCard, setInterestCountsByCard] = useState<Record<string, number>>({});
+  const [overviewStats, setOverviewStats] = useState<{
+    unrecordedAuctionWins: number;
+    todayRevenue: number;
+    activeSaleName: string | null;
+  }>({ unrecordedAuctionWins: 0, todayRevenue: 0, activeSaleName: null });
+
   const [priceFilter, setPriceFilter] = useState<PriceFilter>("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const [itemTypeFilter, setItemTypeFilter] = useState<ItemTypeFilter>("all");
   const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
   const [listingSearch, setListingSearch] = useState("");
 
@@ -160,9 +175,68 @@ const Admin = () => {
     }
   };
 
+  const fetchInterestCounts = async () => {
+    const { data, error } = await supabase.rpc("get_coming_soon_interest_counts");
+    if (error) {
+      console.error("Error fetching interest counts:", error);
+      return;
+    }
+    const next: Record<string, number> = {};
+    for (const row of data ?? []) {
+      next[row.card_id] = Number(row.interested_count) || 0;
+    }
+    setInterestCountsByCard(next);
+  };
+
+  const fetchOverviewStats = async () => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const [endedAuctionsRes, auctionTxRes, todayTxRes, activeSaleRes] = await Promise.all([
+      supabase
+        .from("auction_items")
+        .select("id")
+        .eq("status", "ended")
+        .not("winner_name", "is", null),
+      supabase
+        .from("transactions")
+        .select("auction_item_id")
+        .not("auction_item_id", "is", null),
+      supabase
+        .from("transactions")
+        .select("final_price")
+        .gte("transaction_date", startOfToday.toISOString()),
+      supabase
+        .from("sales")
+        .select("name")
+        .is("ended_at", null)
+        .order("started_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    const recordedIds = new Set(
+      (auctionTxRes.data ?? [])
+        .map((r) => r.auction_item_id)
+        .filter((id): id is string => Boolean(id))
+    );
+    const unrecordedAuctionWins = (endedAuctionsRes.data ?? []).filter(
+      (a) => !recordedIds.has(a.id)
+    ).length;
+    const todayRevenue = (todayTxRes.data ?? []).reduce(
+      (sum, r) => sum + (Number(r.final_price) || 0),
+      0
+    );
+    const activeSaleName = activeSaleRes.data?.name ?? null;
+
+    setOverviewStats({ unrecordedAuctionWins, todayRevenue, activeSaleName });
+  };
+
   useEffect(() => {
     fetchCards();
     fetchClaims();
+    fetchInterestCounts();
+    fetchOverviewStats();
 
     const cardsChannel = supabase
       .channel("admin-cards-changes")
@@ -178,9 +252,31 @@ const Admin = () => {
       })
       .subscribe();
 
+    const notifyChannel = supabase
+      .channel("admin-notify-opt-ins")
+      .on("postgres_changes", { event: "*", schema: "public", table: "coming_soon_notifications" }, () => {
+        fetchInterestCounts();
+      })
+      .subscribe();
+
+    const txChannel = supabase
+      .channel("admin-overview-tx")
+      .on("postgres_changes", { event: "*", schema: "public", table: "transactions" }, () => {
+        fetchOverviewStats();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "auction_items" }, () => {
+        fetchOverviewStats();
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "sales" }, () => {
+        fetchOverviewStats();
+      })
+      .subscribe();
+
     return () => {
       supabase.removeChannel(cardsChannel);
       supabase.removeChannel(claimsChannel);
+      supabase.removeChannel(notifyChannel);
+      supabase.removeChannel(txChannel);
     };
   }, [priceFilter, sortOrder]);
 
@@ -216,16 +312,38 @@ const Admin = () => {
     return Array.from(seen);
   }, [cards]);
   const preorderCount = useMemo(() => cards.filter((c) => c.is_preorder).length, [cards]);
+  const pendingClaimsCount = useMemo(
+    () => claims.filter((c) => c.status === "claimed").length,
+    [claims]
+  );
+  const heldCardIds = useMemo(
+    () => new Set(claims.filter((c) => c.status === "claimed").map((c) => c.card_id)),
+    [claims]
+  );
+  const totalWaitingOptIns = useMemo(
+    () =>
+      cards
+        .filter((c) => isComingSoon(c))
+        .reduce((sum, c) => sum + (interestCountsByCard[c.id] ?? 0), 0),
+    [cards, interestCountsByCard]
+  );
 
   // Client-side on top of the server-driven price/sort query above --
-  // search doesn't need its own round trip since `cards` is already local.
+  // search and status/type filters don't need extra round trips.
   const visibleCards = useMemo(() => {
     const q = listingSearch.trim().toLowerCase();
-    if (!q) return cards;
-    return cards.filter((c) =>
-      [c.name, c.card_set, c.card_number, c.rarity, c.category].filter(Boolean).some((f) => f!.toLowerCase().includes(q))
-    );
-  }, [cards, listingSearch]);
+    return cards.filter((c) => {
+      if (itemTypeFilter !== "all" && c.item_type !== itemTypeFilter) return false;
+      if (statusFilter === "coming_soon" && !isComingSoon(c)) return false;
+      if (statusFilter === "in_stock" && (isComingSoon(c) || c.quantity_available <= 0)) return false;
+      if (statusFilter === "sold_out" && (c.quantity_available > 0 || c.is_preorder || isComingSoon(c) || heldCardIds.has(c.id))) return false;
+      if (statusFilter === "pending_claims" && !heldCardIds.has(c.id)) return false;
+      if (!q) return true;
+      return [c.name, c.card_set, c.card_number, c.rarity, c.category]
+        .filter(Boolean)
+        .some((f) => f!.toLowerCase().includes(q));
+    });
+  }, [cards, listingSearch, itemTypeFilter, statusFilter, heldCardIds]);
 
   const onPickPhoto = (file: File | null) => {
     setPhotoFile(file);
@@ -528,16 +646,22 @@ const Admin = () => {
     }
   };
 
-  const remove = async (card: DbCard) => {
-    if (!confirm("Delete this listing? Any pending claims on it will be removed too.")) return;
-
-    const { error } = await supabase.from("cards").delete().eq("id", card.id);
-    if (error) {
-      toast.error("Delete failed");
-      return;
-    }
-    toast("Deleted");
-    await removeCardMedia(card);
+  const remove = (card: DbCard) => {
+    setConfirmState({
+      title: `Delete "${card.name}"?`,
+      description: "Any pending claims on this listing will be removed too. This cannot be undone.",
+      confirmLabel: "Delete listing",
+      destructive: true,
+      onConfirm: async () => {
+        const { error } = await supabase.from("cards").delete().eq("id", card.id);
+        if (error) {
+          toast.error("Delete failed");
+          return;
+        }
+        toast("Deleted");
+        await removeCardMedia(card);
+      },
+    });
   };
 
   const removeCardMedia = async (card: DbCard) => {
@@ -567,64 +691,128 @@ const Admin = () => {
     return cards.filter((c) => c.quantity_available <= 0 && !c.is_preorder && !isComingSoon(c) && !held.has(c.id));
   }, [cards, claims]);
 
-  const handleDeleteSoldOut = async () => {
+  const handleDeleteSoldOut = () => {
     const targets = soldOutCards;
     if (targets.length === 0) return;
-    if (
-      !confirm(
-        `Permanently delete ${targets.length} sold-out listing(s)?\n\nTheir photos/videos and claim records are removed. Past sales in Sales History are kept. This cannot be undone.`
-      )
-    )
-      return;
-    const ids = targets.map((c) => c.id);
-    const { error } = await supabase.from("cards").delete().in("id", ids);
-    if (error) {
-      console.error(error);
-      toast.error("Delete failed");
-      return;
-    }
-    toast.success(`Deleted ${targets.length} sold-out listing(s)`);
-    for (const card of targets) await removeCardMedia(card);
-  };
-
-  const handleMarkAllPreordersReady = async () => {
-    if (!confirm(`Mark all ${preorderCount} pre-order listing(s) as ready stock? You'll still need to enter each item's actual stock count by hand afterward.`)) return;
-    const { data, error } = await supabase.rpc("mark_all_preorders_ready_stock");
-    if (error) {
-      console.error(error);
-      toast.error("Failed to update pre-orders");
-    } else {
-      toast.success(`${data ?? 0} listing(s) marked as ready stock — don't forget to update stock counts.`);
-      fetchCards();
-    }
-  };
-
-  const handleReleaseClaim = async (claimId: string) => {
-    if (!confirm("Release this claim and return the units to stock?")) return;
-    const { error } = await supabase.rpc("admin_release_claim", { _claim_id: claimId });
-    if (error) {
-      console.error(error);
-      toast.error("Failed to release claim.");
-    } else {
-      toast.success("Claim released, stock restored.");
-    }
-  };
-
-  const handleMarkClaimSold = async (claim: DbClaim) => {
-    const finalPrice = Number(claim.quantity) * Number(claim.unit_price);
-    if (!confirm(`Mark ${claim.quantity} unit(s) as SOLD to ${claim.buyer_name} for ${CURRENCY}${finalPrice.toFixed(0)}?`)) return;
-    const { error } = await supabase.rpc("mark_claim_as_sold", {
-      _claim_id: claim.id,
-      _buyer_name: claim.buyer_name,
-      _final_price: finalPrice,
-      _buyer_phone: claim.buyer_phone ?? null,
+    setConfirmState({
+      title: `Delete ${targets.length} sold-out listing${targets.length === 1 ? "" : "s"}?`,
+      description:
+        "Their photos/videos and claim records are removed. Past sales in Sales History are kept. This cannot be undone.",
+      confirmLabel: "Delete sold-out",
+      destructive: true,
+      onConfirm: async () => {
+        const ids = targets.map((c) => c.id);
+        const { error } = await supabase.from("cards").delete().in("id", ids);
+        if (error) {
+          console.error(error);
+          toast.error("Delete failed");
+          return;
+        }
+        toast.success(`Deleted ${targets.length} sold-out listing(s)`);
+        for (const card of targets) await removeCardMedia(card);
+      },
     });
+  };
+
+  const handleMarkAllPreordersReady = () => {
+    setConfirmState({
+      title: `Mark all ${preorderCount} pre-orders as ready stock?`,
+      description: "You'll still need to enter each item's actual stock count afterward.",
+      confirmLabel: "Mark ready stock",
+      onConfirm: async () => {
+        const { data, error } = await supabase.rpc("mark_all_preorders_ready_stock");
+        if (error) {
+          console.error(error);
+          toast.error("Failed to update pre-orders");
+        } else {
+          toast.success(`${data ?? 0} listing(s) marked as ready stock. Remember to update stock counts.`);
+          fetchCards();
+        }
+      },
+    });
+  };
+
+  const handleReleaseClaim = (claimId: string) => {
+    setConfirmState({
+      title: "Release this claim?",
+      description: "The held units will be returned to available stock.",
+      confirmLabel: "Release claim",
+      onConfirm: async () => {
+        const { error } = await supabase.rpc("admin_release_claim", { _claim_id: claimId });
+        if (error) {
+          console.error(error);
+          toast.error("Failed to release claim.");
+        } else {
+          toast.success("Claim released, stock restored.");
+        }
+      },
+    });
+  };
+
+  const handleMarkClaimSold = (claim: DbClaim) => {
+    const finalPrice = Number(claim.quantity) * Number(claim.unit_price);
+    setConfirmState({
+      title: `Mark ${claim.quantity} unit${claim.quantity === 1 ? "" : "s"} as sold?`,
+      description: `Buyer: ${claim.buyer_name}\nTotal: ${CURRENCY}${finalPrice.toFixed(0)}`,
+      confirmLabel: "Mark sold",
+      onConfirm: async () => {
+        const { error } = await supabase.rpc("mark_claim_as_sold", {
+          _claim_id: claim.id,
+          _buyer_name: claim.buyer_name,
+          _final_price: finalPrice,
+          _buyer_phone: claim.buyer_phone ?? null,
+        });
+        if (error) {
+          console.error(error);
+          toast.error("Failed to mark as sold");
+        } else {
+          toast.success(`Sold to ${claim.buyer_name}!`);
+        }
+      },
+    });
+  };
+
+  const handleAdjustStock = async (card: DbCard, delta: number) => {
+    const nextAvailable = Math.max(0, card.quantity_available + delta);
+    const actualDelta = nextAvailable - card.quantity_available;
+    if (actualDelta === 0) return;
+    const nextTotal = Math.max(nextAvailable, card.quantity_total + actualDelta);
+    setAdjustingStockId(card.id);
+    const { error } = await supabase
+      .from("cards")
+      .update({
+        quantity_available: nextAvailable,
+        quantity_total: nextTotal,
+      })
+      .eq("id", card.id);
+    setAdjustingStockId(null);
     if (error) {
-      console.error(error);
-      toast.error("Failed to mark as sold");
+      console.error("Error adjusting stock:", error);
+      toast.error("Failed to update stock.");
     } else {
-      toast.success(`Sold to ${claim.buyer_name}!`);
+      setCards((prev) =>
+        prev.map((c) =>
+          c.id === card.id
+            ? { ...c, quantity_available: nextAvailable, quantity_total: nextTotal }
+            : c
+        )
+      );
     }
+  };
+
+  const handleOpenOptIns = async (card: DbCard) => {
+    const { data, error } = await supabase.rpc("get_opt_ins_for_card", { _card_id: card.id });
+    if (error) {
+      console.error("Error loading opt-ins:", error);
+      toast.error("Failed to load WhatsApp opt-ins.");
+      return;
+    }
+    setNotifyTarget({
+      card,
+      confirmMode: false,
+      recipients: (data as OptInRecipient[] | null) ?? [],
+      goLiveOnConfirm: false,
+    });
   };
 
   const handleEditClick = (card: DbCard) => {
@@ -673,23 +861,29 @@ const Admin = () => {
     }
   };
 
-  const setDefaultConditions = async () => {
-    if (!confirm(`Are you sure you want to set '${CARD_CONDITIONS[0]}' as the condition for ALL listings that currently have no condition set? This cannot be undone.`)) return;
+  const setDefaultConditions = () => {
+    setConfirmState({
+      title: `Set default condition to "${CARD_CONDITIONS[0]}"?`,
+      description:
+        "Applies to ALL listings that currently have no condition set. This cannot be undone.",
+      confirmLabel: "Apply condition",
+      onConfirm: async () => {
+        setIsUpdatingConditions(true);
+        const { error } = await supabase
+          .from("cards")
+          .update({ condition: CARD_CONDITIONS[0] })
+          .is("condition", null);
 
-    setIsUpdatingConditions(true);
-    const { error } = await supabase
-      .from("cards")
-      .update({ condition: CARD_CONDITIONS[0] })
-      .is("condition", null);
-
-    if (error) {
-      console.error("Error setting default conditions:", error);
-      toast.error("Failed to set default conditions.");
-    } else {
-      toast.success("All listings without a condition are now set!");
-      fetchCards();
-    }
-    setIsUpdatingConditions(false);
+        if (error) {
+          console.error("Error setting default conditions:", error);
+          toast.error("Failed to set default conditions.");
+        } else {
+          toast.success("All listings without a condition are now set!");
+          fetchCards();
+        }
+        setIsUpdatingConditions(false);
+      },
+    });
   };
 
   const claimsForCard = (cardId: string) => claims.filter((c) => c.card_id === cardId);
@@ -730,9 +924,80 @@ const Admin = () => {
       </header>
 
       <main className="container py-6">
-        <Tabs defaultValue="listings">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("listings");
+              setStatusFilter("pending_claims");
+            }}
+            className="text-left rounded-xl border border-border bg-card/80 hover:border-primary/60 transition-colors p-3 flex items-center gap-3"
+          >
+            <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", pendingClaimsCount > 0 ? "bg-primary/15 text-primary" : "bg-muted text-muted-foreground")}>
+              <Clock className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold">Pending Claims</p>
+              <p className="text-xl font-black leading-tight">{pendingClaimsCount}</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("auctions")}
+            className="text-left rounded-xl border border-border bg-card/80 hover:border-primary/60 transition-colors p-3 flex items-center gap-3"
+          >
+            <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", overviewStats.unrecordedAuctionWins > 0 ? "bg-amber-500/15 text-amber-400" : "bg-muted text-muted-foreground")}>
+              <Gavel className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold truncate">Unrecorded Wins</p>
+              <p className="text-xl font-black leading-tight">{overviewStats.unrecordedAuctionWins}</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("listings");
+              setStatusFilter("coming_soon");
+            }}
+            className="text-left rounded-xl border border-border bg-card/80 hover:border-primary/60 transition-colors p-3 flex items-center gap-3"
+          >
+            <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", totalWaitingOptIns > 0 ? "bg-success/15 text-success" : "bg-muted text-muted-foreground")}>
+              <MessageCircle className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold truncate">Waiting Opt-Ins</p>
+              <p className="text-xl font-black leading-tight">{totalWaitingOptIns}</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab(overviewStats.activeSaleName ? "leaderboard" : "sales")}
+            className="text-left rounded-xl border border-border bg-card/80 hover:border-primary/60 transition-colors p-3 flex items-center gap-3"
+          >
+            <div className="w-9 h-9 rounded-lg bg-primary/15 text-primary flex items-center justify-center shrink-0">
+              <IndianRupee className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold truncate">Today&apos;s Revenue</p>
+              <p className="text-xl font-black leading-tight truncate">
+                {CURRENCY}{overviewStats.todayRevenue.toLocaleString("en-IN", { maximumFractionDigits: 0 })}
+              </p>
+              {overviewStats.activeSaleName && (
+                <p className="text-[10px] text-success font-semibold truncate">
+                  Live sale: {overviewStats.activeSaleName}
+                </p>
+              )}
+            </div>
+          </button>
+        </div>
+
+        <Tabs value={activeTab} onValueChange={setActiveTab}>
           <TabsList className="mb-6 max-w-full overflow-x-auto justify-start">
-            <TabsTrigger value="listings" className="shrink-0">Listings</TabsTrigger>
+            <TabsTrigger value="listings" className="shrink-0">Inventory</TabsTrigger>
             <TabsTrigger value="breaks" className="shrink-0">Box Breaks</TabsTrigger>
             <TabsTrigger value="auctions" className="shrink-0">Auctions</TabsTrigger>
             <TabsTrigger value="sales" className="shrink-0">Sales History</TabsTrigger>
@@ -1114,13 +1379,13 @@ const Admin = () => {
           </CardContent>
         </Card>
 
-        {/* Live Listings */}
+        {/* Inventory */}
         <Card className="gradient-card-bg border-border">
           <CardHeader>
             <CardTitle className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <span>
-                Live Listings ({visibleCards.length}
-                {listingSearch.trim() && visibleCards.length !== cards.length ? ` of ${cards.length}` : ""})
+                Inventory ({visibleCards.length}
+                {(listingSearch.trim() || statusFilter !== "all" || itemTypeFilter !== "all") && visibleCards.length !== cards.length ? ` of ${cards.length}` : ""})
               </span>
               <div className="flex items-center gap-2 flex-wrap">
                 <div className="relative">
@@ -1128,8 +1393,8 @@ const Admin = () => {
                   <Input
                     value={listingSearch}
                     onChange={(e) => setListingSearch(e.target.value)}
-                    placeholder="Search listings…"
-                    className="h-9 w-[160px] sm:w-[200px] pl-8 pr-7"
+                    placeholder="Search inventory…"
+                    className="h-9 w-[160px] sm:w-[190px] pl-8 pr-7"
                   />
                   {listingSearch && (
                     <button
@@ -1149,7 +1414,7 @@ const Admin = () => {
                     title="Permanently delete every listing with no stock left and no pending claims."
                   >
                     <Trash2 className="w-4 h-4 mr-1.5 text-destructive" />
-                    Delete {soldOutCards.length} sold-out listing{soldOutCards.length === 1 ? "" : "s"}
+                    Delete {soldOutCards.length} sold-out
                   </Button>
                 )}
                 {preorderCount > 0 && (
@@ -1160,14 +1425,40 @@ const Admin = () => {
                     title="Flip every pre-order listing to ready stock. Stock counts still need to be entered per item."
                   >
                     <PackageCheck className="w-4 h-4 mr-1.5 text-primary" />
-                    Mark all {preorderCount} pre-order{preorderCount === 1 ? "" : "s"} as ready stock
+                    Mark {preorderCount} pre-order{preorderCount === 1 ? "" : "s"} ready
                   </Button>
                 )}
+                {/* Status Filter */}
+                <Select value={statusFilter} onValueChange={(value: StatusFilter) => setStatusFilter(value)}>
+                  <SelectTrigger className="w-[140px] h-9">
+                    <SelectValue placeholder="Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Statuses</SelectItem>
+                    <SelectItem value="in_stock">In Stock</SelectItem>
+                    <SelectItem value="coming_soon">Coming Soon</SelectItem>
+                    <SelectItem value="sold_out">Sold Out</SelectItem>
+                    <SelectItem value="pending_claims">Pending Claims</SelectItem>
+                  </SelectContent>
+                </Select>
+                {/* Item Type Filter */}
+                <Select value={itemTypeFilter} onValueChange={(value: ItemTypeFilter) => setItemTypeFilter(value)}>
+                  <SelectTrigger className="w-[130px] h-9">
+                    <SelectValue placeholder="Type" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Types</SelectItem>
+                    <SelectItem value="card">Singles</SelectItem>
+                    <SelectItem value="slab">Slabs</SelectItem>
+                    <SelectItem value="sealed_product">Sealed</SelectItem>
+                    <SelectItem value="accessory">Accessories</SelectItem>
+                  </SelectContent>
+                </Select>
                 {/* Price Filter */}
                 <div className="flex items-center gap-1">
                   <Filter className="w-4 h-4 text-muted-foreground shrink-0" />
                   <Select value={priceFilter} onValueChange={(value: PriceFilter) => setPriceFilter(value)}>
-                    <SelectTrigger className="w-[140px] sm:w-[160px]">
+                    <SelectTrigger className="w-[130px] h-9">
                       <SelectValue placeholder="Filter by Price" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1178,7 +1469,7 @@ const Admin = () => {
                       <SelectItem value="1000-plus">{CURRENCY}1000+</SelectItem>
                     </SelectContent>
                   </Select>
-                </div >
+                </div>
                 {/* Sort Order */}
                 <div className="flex items-center gap-1">
                   {sortOrder === "price-asc" ? (
@@ -1187,7 +1478,7 @@ const Admin = () => {
                     <ArrowDownWideNarrow className="w-4 h-4 text-muted-foreground shrink-0" />
                   ) : null}
                   <Select value={sortOrder} onValueChange={(value: SortOrder) => setSortOrder(value)}>
-                    <SelectTrigger className="w-[140px] sm:w-[160px]">
+                    <SelectTrigger className="w-[140px] h-9">
                       <SelectValue placeholder="Sort by" />
                     </SelectTrigger>
                     <SelectContent>
@@ -1206,10 +1497,26 @@ const Admin = () => {
                 <p className="text-sm text-muted-foreground text-center py-8">No listings yet.</p>
               )}
               {cards.length > 0 && visibleCards.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-8">No listings match "{listingSearch}".</p>
+                <div className="text-center py-8 space-y-2">
+                  <p className="text-sm text-muted-foreground">No inventory items match the current filters.</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setListingSearch("");
+                      setStatusFilter("all");
+                      setItemTypeFilter("all");
+                      setPriceFilter("all");
+                    }}
+                  >
+                    Reset filters
+                  </Button>
+                </div>
               )}
               {visibleCards.map((c) => {
                 const cardClaims = claimsForCard(c.id);
+                const waitingCount = interestCountsByCard[c.id] ?? 0;
+                const isAdjusting = adjustingStockId === c.id;
                 return (
                   <div key={c.id} className="rounded-lg border border-border bg-background/40 overflow-hidden">
                     {/* flex-wrap so the action buttons drop to their own row on
@@ -1277,12 +1584,45 @@ const Admin = () => {
                             {c.card_number ? `#${c.card_number}` : "—"} {c.rarity ? `• ${c.rarity}` : ""}
                           </p>
                         )}
-                        <p className="text-xs font-semibold mt-0.5">
-                          <PackageCheck className="inline-block w-3 h-3 mr-1 text-primary" />
-                          {c.quantity_available} / {c.quantity_total} in stock
-                        </p>
+                        <div className="flex items-center gap-1.5 mt-1">
+                          <span className="text-xs font-semibold flex items-center">
+                            <PackageCheck className="inline-block w-3 h-3 mr-1 text-primary" />
+                            {c.quantity_available} / {c.quantity_total} in stock
+                          </span>
+                          <div className="inline-flex items-center rounded-md border border-border bg-background/60 overflow-hidden">
+                            <button
+                              type="button"
+                              disabled={isAdjusting || c.quantity_available <= 0}
+                              onClick={() => handleAdjustStock(c, -1)}
+                              aria-label={`Decrease stock for ${c.name}`}
+                              className="h-5 w-5 flex items-center justify-center hover:bg-muted disabled:opacity-40 transition-colors"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isAdjusting}
+                              onClick={() => handleAdjustStock(c, 1)}
+                              aria-label={`Increase stock for ${c.name}`}
+                              className="h-5 w-5 flex items-center justify-center border-l border-border hover:bg-muted disabled:opacity-40 transition-colors"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-1 w-full justify-end sm:w-auto">
+                      <div className="flex items-center gap-1.5 w-full justify-end sm:w-auto flex-wrap">
+                        {isComingSoon(c) && waitingCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenOptIns(c)}
+                            className="inline-flex items-center gap-1 h-7 px-2 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 transition-colors"
+                            title="View WhatsApp opt-ins waiting for this item"
+                          >
+                            <MessageCircle className="w-3 h-3" />
+                            {waitingCount} waiting
+                          </button>
+                        )}
                         {isComingSoon(c) && (
                           <Button
                             size="sm"
@@ -1385,6 +1725,7 @@ const Admin = () => {
       )}
 
       <CardScanner open={scannerOpen} onOpenChange={setScannerOpen} onIdentified={handleScanned} />
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </div>
   );
 };

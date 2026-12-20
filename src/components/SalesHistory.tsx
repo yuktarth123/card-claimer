@@ -6,9 +6,11 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { Receipt, Search, MessageCircle, PackageCheck, Sparkles, Gavel, Trash2, Loader2, AlertTriangle } from "lucide-react";
+import { Receipt, Search, MessageCircle, PackageCheck, Gavel, Trash2, Loader2, AlertTriangle, Download } from "lucide-react";
 import { CURRENCY, SELLER_NAME } from "@/config";
 import { buildWhatsAppLink } from "@/lib/utils";
+import { downloadCsv } from "@/lib/csv";
+import { SafeThumb } from "@/components/SafeThumb";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import MediaCarouselDialog from "./MediaCarouselDialog";
@@ -115,7 +117,13 @@ export function SalesHistory() {
     const q = search.trim().toLowerCase();
     if (q) {
       rows = rows.filter((o) =>
-        [o.buyer_name, o.buyer_phone].filter(Boolean).some((f) => f!.toLowerCase().includes(q))
+        [
+          o.buyer_name,
+          o.buyer_phone,
+          ...o.items.map((i) => i.card_name),
+        ]
+          .filter(Boolean)
+          .some((f) => f!.toLowerCase().includes(q))
       );
     }
 
@@ -168,10 +176,36 @@ export function SalesHistory() {
   return (
     <>
       <Card className="gradient-card-bg border-border">
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
           <CardTitle className="flex items-center gap-2">
             <Receipt className="w-5 h-5 text-primary" /> Sales History
           </CardTitle>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={filtered.length === 0}
+            onClick={() =>
+              downloadCsv(
+                "yanks-tcg-sales-history.csv",
+                ["Order ID", "Date", "Buyer Name", "Phone", "Sale Event", "Item", "Qty", "Price (INR)"],
+                filtered.flatMap((o) =>
+                  o.items.map((i) => [
+                    o.order_id,
+                    o.transaction_date,
+                    o.buyer_name,
+                    o.buyer_phone ?? "",
+                    o.sale_id ? saleNameById[o.sale_id] ?? "" : "",
+                    i.card_name,
+                    i.quantity,
+                    Number(i.final_price).toFixed(2),
+                  ])
+                )
+              )
+            }
+          >
+            <Download className="w-3.5 h-3.5 mr-1.5" /> Export CSV
+          </Button>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap gap-2 items-center">
@@ -180,7 +214,7 @@ export function SalesHistory() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search buyer name or phone…"
+                placeholder="Search buyer, phone, or item…"
                 className="pl-9"
               />
             </div>
@@ -234,11 +268,11 @@ export function SalesHistory() {
                           openOrderMedia(o, thumb);
                         }}
                       >
-                        <img src={thumb} alt="" className="w-full h-full object-cover" />
+                        <SafeThumb src={thumb} alt="" />
                       </button>
                     ) : (
                       <div className="w-10 h-12 flex-shrink-0 rounded overflow-hidden bg-muted flex items-center justify-center">
-                        <Sparkles className="w-4 h-4 text-muted-foreground" />
+                        <SafeThumb src={null} />
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
@@ -298,10 +332,10 @@ export function SalesHistory() {
       </Card>
 
       <Dialog open={!!selectedOrder} onOpenChange={(open) => !open && setSelectedOrder(null)}>
-        <DialogContent className="sm:max-w-lg max-h-[85vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-lg max-h-[85vh] flex flex-col gap-0 p-0 overflow-hidden">
           {selectedOrder && (
             <>
-              <DialogHeader>
+              <DialogHeader className="p-6 pb-3 shrink-0">
                 <DialogTitle className="flex items-center gap-2">
                   Order details
                   {selectedOrder.items.some((i) => i.auction_item_id) && (
@@ -318,6 +352,7 @@ export function SalesHistory() {
                 </DialogDescription>
               </DialogHeader>
 
+              <div className="flex-1 overflow-y-auto px-6 space-y-3 pb-4">
               <div className="flex items-center justify-between rounded-lg border border-border p-3 bg-background/40">
                 <div className="min-w-0">
                   <p className="font-semibold truncate">{selectedOrder.buyer_name}</p>
@@ -344,11 +379,11 @@ export function SalesHistory() {
                         className="w-14 h-20 flex-shrink-0 rounded overflow-hidden bg-muted flex items-center justify-center ring-offset-background hover:ring-2 hover:ring-primary transition"
                         onClick={() => openOrderMedia(selectedOrder, item.photo_url!)}
                       >
-                        <img src={item.photo_url} alt={item.card_name} className="w-full h-full object-cover" />
+                        <SafeThumb src={item.photo_url} alt={item.card_name} iconClassName="w-5 h-5" />
                       </button>
                     ) : (
                       <div className="w-14 h-20 flex-shrink-0 rounded overflow-hidden bg-muted flex items-center justify-center">
-                        <Sparkles className="w-5 h-5 text-muted-foreground" />
+                        <SafeThumb src={null} iconClassName="w-5 h-5" />
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
@@ -361,24 +396,26 @@ export function SalesHistory() {
                   </div>
                 ))}
               </div>
-
-              <div className="flex justify-between items-center pt-2 border-t border-border">
-                <span className="font-semibold">Total</span>
-                <span className="font-display text-xl font-bold text-primary tabular-nums">
-                  {CURRENCY}{selectedOrder.total.toFixed(0)}
-                </span>
               </div>
 
-              <DialogFooter className="pt-2">
-                <Button
-                  type="button"
-                  variant="destructive"
-                  className="w-full sm:w-auto"
-                  onClick={() => setCancelTarget(selectedOrder)}
-                >
-                  <Trash2 className="w-4 h-4 mr-1.5" /> Cancel Order & Restock
-                </Button>
-              </DialogFooter>
+              <div className="shrink-0 border-t border-border bg-card px-6 py-4 space-y-3">
+                <div className="flex justify-between items-center">
+                  <span className="font-semibold">Total</span>
+                  <span className="font-display text-xl font-bold text-primary tabular-nums">
+                    {CURRENCY}{selectedOrder.total.toFixed(0)}
+                  </span>
+                </div>
+                <DialogFooter className="sm:justify-end">
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="w-full sm:w-auto"
+                    onClick={() => setCancelTarget(selectedOrder)}
+                  >
+                    <Trash2 className="w-4 h-4 mr-1.5" /> Cancel Order & Restock
+                  </Button>
+                </DialogFooter>
+              </div>
             </>
           )}
         </DialogContent>

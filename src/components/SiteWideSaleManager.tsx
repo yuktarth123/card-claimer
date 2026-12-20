@@ -4,6 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { ConfirmDialog, type ConfirmState } from "@/components/ConfirmDialog";
 import { toast } from "sonner";
 import { Loader2, Percent, StopCircle, Tag } from "lucide-react";
 
@@ -11,8 +13,10 @@ export function SiteWideSaleManager() {
   const [active, setActive] = useState(false);
   const [percent, setPercent] = useState<number | null>(null);
   const [input, setInput] = useState("30");
+  const [excludeComingSoon, setExcludeComingSoon] = useState(true);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
   const refresh = async () => {
     const { data, error } = await supabase
@@ -34,40 +38,52 @@ export function SiteWideSaleManager() {
     refresh();
   }, []);
 
-  const handleApply = async () => {
+  const handleApply = () => {
     const p = Number(input);
     if (!Number.isFinite(p) || p <= 0 || p >= 100) {
       toast.error("Enter a discount between 1 and 99");
       return;
     }
-    if (
-      !confirm(
-        active
-          ? `Update site-wide sale to ${p}% off? All card sale prices will be recalculated.`
-          : `Apply ${p}% off to every card? Current sale prices will be backed up and restored when you end the sale.`
-      )
-    )
-      return;
-    setBusy(true);
-    const { error } = await supabase.rpc("apply_site_wide_sale", { _percent: p });
-    setBusy(false);
-    if (error) toast.error(error.message);
-    else {
-      toast.success(`Site-wide sale active: ${p}% off everything`);
-      refresh();
-    }
+    const scopeText = excludeComingSoon ? "in-stock listings (Coming Soon excluded)" : "every listing (including Coming Soon)";
+    setConfirmState({
+      title: active ? `Update site-wide sale to ${p}% off?` : `Start ${p}% off site-wide sale?`,
+      description: active
+        ? `Sale prices will be recalculated for ${scopeText}.`
+        : `Applies ${p}% off to ${scopeText}. Existing sale prices are backed up and restored when you end the sale.`,
+      confirmLabel: active ? `Update to ${p}% off` : `Apply ${p}% off`,
+      onConfirm: async () => {
+        setBusy(true);
+        const { error } = await supabase.rpc("apply_site_wide_sale", {
+          _percent: p,
+          _exclude_coming_soon: excludeComingSoon,
+        });
+        setBusy(false);
+        if (error) toast.error(error.message);
+        else {
+          toast.success(`Site-wide sale active: ${p}% off`);
+          refresh();
+        }
+      },
+    });
   };
 
-  const handleEnd = async () => {
-    if (!confirm("End site-wide sale and restore original prices?")) return;
-    setBusy(true);
-    const { error } = await supabase.rpc("end_site_wide_sale");
-    setBusy(false);
-    if (error) toast.error(error.message);
-    else {
-      toast.success("Site-wide sale ended. Original prices restored.");
-      refresh();
-    }
+  const handleEnd = () => {
+    setConfirmState({
+      title: "End site-wide sale?",
+      description: "Original sale prices will be restored across all listings.",
+      confirmLabel: "End sale & restore",
+      destructive: true,
+      onConfirm: async () => {
+        setBusy(true);
+        const { error } = await supabase.rpc("end_site_wide_sale");
+        setBusy(false);
+        if (error) toast.error(error.message);
+        else {
+          toast.success("Site-wide sale ended. Original prices restored.");
+          refresh();
+        }
+      },
+    });
   };
 
   return (
@@ -126,16 +142,26 @@ export function SiteWideSaleManager() {
               />
               <Button onClick={handleApply} disabled={busy} className="gradient-gold text-primary-foreground font-bold">
                 {busy ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Percent className="w-4 h-4 mr-2" />}
-                Apply to all cards
+                Apply Sale
               </Button>
             </div>
+            <div className="flex items-center justify-between rounded-lg border border-border p-3 bg-background/40 mt-2">
+              <div className="min-w-0 pr-3">
+                <Label className="text-sm">Exclude Coming Soon items</Label>
+                <p className="text-xs text-muted-foreground">
+                  Keeps incoming shipments at their listed drop price.
+                </p>
+              </div>
+              <Switch checked={excludeComingSoon} onCheckedChange={setExcludeComingSoon} />
+            </div>
             <p className="text-xs text-muted-foreground">
-              Sets every card's sale price to <code>price × (1 − %)</code>. Existing per-card sale prices are saved
+              Sets each card's sale price to <code>price × (1 − %)</code>. Existing per-card sale prices are saved
               and automatically restored when you end the site-wide sale.
             </p>
           </div>
         )}
       </CardContent>
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </Card>
   );
 }

@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { prepareImageForUpload } from "@/lib/imagePrep";
+import { ConfirmDialog, type ConfirmState } from "@/components/ConfirmDialog";
 import { Database } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -28,6 +30,8 @@ export function BoxBreakManager() {
   const [pricePerSlot, setPricePerSlot] = useState("");
   const [youtubeVideoId, setYoutubeVideoId] = useState("");
   const [imageUrl, setImageUrl] = useState<string | null>(null);
+  const [imageUrlInput, setImageUrlInput] = useState("");
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [claimsByBreak, setClaimsByBreak] = useState<Record<string, BreakSlotClaim[]>>({});
@@ -73,9 +77,20 @@ export function BoxBreakManager() {
 
   const handleUpload = async (file: File) => {
     setUploading(true);
-    const ext = file.name.split(".").pop() || "jpg";
+    let prepared: File;
+    try {
+      prepared = await prepareImageForUpload(file);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Image processing failed");
+      setUploading(false);
+      return;
+    }
+    const ext = prepared.name.split(".").pop() || "jpg";
     const path = `break-${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("break-images").upload(path, file, { upsert: true });
+    const { error } = await supabase.storage.from("break-images").upload(path, prepared, {
+      cacheControl: "31536000",
+      upsert: true,
+    });
     if (error) {
       toast.error(error.message);
     } else {
@@ -128,27 +143,28 @@ export function BoxBreakManager() {
     if (error) toast.error(error.message);
   };
 
-  const deleteBreak = async (breakRow: BoxBreak) => {
-    if (!confirm(`Delete "${breakRow.title}"? This also removes its slot claims and chat history.`)) return;
-    const { error } = await supabase.from("box_breaks").delete().eq("id", breakRow.id);
-    if (error) {
-      toast.error(error.message);
-      return;
-    }
-    toast.success("Break deleted");
-
-    // Best-effort, same as the card-listing delete flow: the break is
-    // already gone (and its claims/chat cascaded via FK), so a storage
-    // hiccup here shouldn't block the admin -- it just leaves an orphaned
-    // cover image to clean up later instead of a broken break they can't
-    // remove.
-    if (breakRow.image_url) {
-      const parsed = parseStorageUrl(breakRow.image_url);
-      if (parsed) {
-        const { error: storageError } = await supabase.storage.from(parsed.bucket).remove([parsed.path]);
-        if (storageError) console.error(`Failed to delete break image for ${breakRow.id}:`, storageError);
-      }
-    }
+  const deleteBreak = (breakRow: BoxBreak) => {
+    setConfirmState({
+      title: `Delete "${breakRow.title}"?`,
+      description: "This also removes its slot claims and chat history. This cannot be undone.",
+      confirmLabel: "Delete break",
+      destructive: true,
+      onConfirm: async () => {
+        const { error } = await supabase.from("box_breaks").delete().eq("id", breakRow.id);
+        if (error) {
+          toast.error(error.message);
+          return;
+        }
+        toast.success("Break deleted");
+        if (breakRow.image_url) {
+          const parsed = parseStorageUrl(breakRow.image_url);
+          if (parsed) {
+            const { error: storageError } = await supabase.storage.from(parsed.bucket).remove([parsed.path]);
+            if (storageError) console.error(`Failed to delete break image for ${breakRow.id}:`, storageError);
+          }
+        }
+      },
+    });
   };
 
   const markSold = async (claimId: string, breakId: string) => {
@@ -197,9 +213,9 @@ export function BoxBreakManager() {
             <div className="space-y-1.5 sm:col-span-2">
               <Label>Cover image</Label>
               {imageUrl ? (
-                <div className="relative w-32 h-20 rounded-md overflow-hidden border border-border">
-                  <img src={imageUrl} alt="Cover" className="w-full h-full object-cover" />
-                  <button type="button" onClick={() => setImageUrl(null)} className="absolute top-0.5 right-0.5 bg-background/80 rounded-full p-0.5">
+                <div className="relative w-40 h-28 rounded-md overflow-hidden border border-border bg-white/95">
+                  <img src={imageUrl} alt="Cover" className="w-full h-full object-contain p-1" />
+                  <button type="button" onClick={() => setImageUrl(null)} className="absolute top-1 right-1 bg-destructive text-destructive-foreground rounded-full p-1">
                     <X className="w-3 h-3" />
                   </button>
                 </div>
@@ -210,6 +226,31 @@ export function BoxBreakManager() {
                   <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && handleUpload(e.target.files[0])} disabled={uploading} />
                 </label>
               )}
+              <div className="flex gap-2">
+                <Input
+                  value={imageUrlInput}
+                  onChange={(e) => setImageUrlInput(e.target.value)}
+                  placeholder="…or paste an image URL"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && imageUrlInput.trim()) {
+                      e.preventDefault();
+                      setImageUrl(imageUrlInput.trim());
+                      setImageUrlInput("");
+                    }
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    if (!imageUrlInput.trim()) return;
+                    setImageUrl(imageUrlInput.trim());
+                    setImageUrlInput("");
+                  }}
+                >
+                  Use URL
+                </Button>
+              </div>
             </div>
           </div>
           <Button onClick={handleCreate} disabled={creating} className="gradient-gold text-primary-foreground font-bold">
@@ -336,6 +377,8 @@ export function BoxBreakManager() {
           )}
         </CardContent>
       </Card>
+
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </div>
   );
 }

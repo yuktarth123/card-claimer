@@ -9,10 +9,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { ConfirmDialog, type ConfirmState } from "@/components/ConfirmDialog";
 import { toast } from "sonner";
 import {
   Camera, Loader2, X, Video, Upload, Gavel, Trash2, StopCircle, Ban, ShieldOff, Trophy, Clock, Pencil, Save, MessageCircle, Receipt, Undo2,
-  ChevronsUpDown, Check, UserX, Zap,
+  ChevronsUpDown, Check, UserX, Zap, MoreHorizontal,
 } from "lucide-react";
 import { CURRENCY, DEFAULT_STARTING_PRICE, DEFAULT_BID_INCREMENT } from "@/config";
 import { AdditionalPhotosField } from "@/components/AdditionalPhotosField";
@@ -96,6 +104,7 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
   const [blockPhone, setBlockPhone] = useState("");
   const [blockReason, setBlockReason] = useState("");
   const [blockBusy, setBlockBusy] = useState(false);
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
   const fetchItems = async () => {
     const { data, error } = await supabase.from("auction_items").select("*").order("created_at", { ascending: false });
@@ -384,111 +393,111 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
     }
   };
 
-  const cancelAuction = async (item: AuctionItem) => {
-    if (!confirm(`Cancel the auction for "${item.title}"? Bids already placed stay on record but no winner will be declared.`)) return;
-    const { error } = await supabase.from("auction_items").update({ status: "cancelled" }).eq("id", item.id);
-    if (error) {
-      toast.error("Failed to cancel");
-      return;
-    }
-    toast.success("Auction cancelled");
-    // Never sold, so give the reserved unit back to the storefront.
-    if (item.source_card_id) await supabase.rpc("release_card_from_auction", { _card_id: item.source_card_id });
+  const cancelAuction = (item: AuctionItem) => {
+    setConfirmState({
+      title: `Cancel "${item.title}"?`,
+      description: "Bids already placed stay on record, but no winner will be declared.",
+      confirmLabel: "Cancel auction",
+      destructive: true,
+      onConfirm: async () => {
+        const { error } = await supabase.from("auction_items").update({ status: "cancelled" }).eq("id", item.id);
+        if (error) {
+          toast.error("Failed to cancel");
+          return;
+        }
+        toast.success("Auction cancelled");
+        if (item.source_card_id) await supabase.rpc("release_card_from_auction", { _card_id: item.source_card_id });
+      },
+    });
   };
 
-  const endNow = async (item: AuctionItem) => {
-    if (!confirm(`End "${item.title}" right now and declare the current highest bidder the winner?`)) return;
-    // Sets status='ended' directly rather than just moving end_time and
-    // letting sync_auction_statuses() catch it -- that function now
-    // auto-extends any *live* zero-bid auction by 24h instead of ending
-    // it, which would otherwise silently undo "End Now" on exactly the
-    // auctions it's meant to force-close.
-    const { error } = await supabase
-      .from("auction_items")
-      .update({
-        status: "ended",
-        end_time: new Date().toISOString(),
-        winner_session_id: item.current_bid_session_id,
-        winner_name: item.current_bid_name,
-        winner_amount: item.current_bid,
-      })
-      .eq("id", item.id);
-    if (error) {
-      toast.error("Failed to end auction");
-      return;
-    }
-    toast.success("Auction ended");
-    // No bids means no winner, so this unit never actually sold -- release
-    // it back to the storefront instead of leaving it stuck unavailable.
-    if (item.source_card_id && !item.current_bid_name) {
-      await supabase.rpc("release_card_from_auction", { _card_id: item.source_card_id });
-    }
+  const endNow = (item: AuctionItem) => {
+    setConfirmState({
+      title: `End "${item.title}" now?`,
+      description: "The current highest bidder will be declared the winner immediately.",
+      confirmLabel: "End now",
+      onConfirm: async () => {
+        const { error } = await supabase
+          .from("auction_items")
+          .update({
+            status: "ended",
+            end_time: new Date().toISOString(),
+            winner_session_id: item.current_bid_session_id,
+            winner_name: item.current_bid_name,
+            winner_amount: item.current_bid,
+          })
+          .eq("id", item.id);
+        if (error) {
+          toast.error("Failed to end auction");
+          return;
+        }
+        toast.success("Auction ended");
+        if (item.source_card_id && !item.current_bid_name) {
+          await supabase.rpc("release_card_from_auction", { _card_id: item.source_card_id });
+        }
+      },
+    });
   };
 
-  // Finished auctions older than the retention window. A win that was never
-  // recorded in Sales History is NOT eligible -- deleting it would lose the
-  // only record of an unpaid/unrecorded sale, so those stay until handled.
   const { stale: staleAuctions, heldBack } = useMemo(
     () => selectPurgeableAuctions(items, recordedAuctionIds, now),
     [items, now, recordedAuctionIds]
   );
 
   const [purging, setPurging] = useState(false);
-  const purgeOldAuctions = async () => {
+  const purgeOldAuctions = () => {
     if (staleAuctions.length === 0) return;
-    if (
-      !confirm(
-        `Delete ${staleAuctions.length} finished auction${staleAuctions.length === 1 ? "" : "s"} older than ${AUCTION_RESULT_RETENTION_DAYS} days?\n\nTheir bid history is removed. Recorded sales stay in Sales History.`
-      )
-    )
-      return;
-    setPurging(true);
-    const ids = staleAuctions.map((i) => i.id);
-    const { error } = await supabase.from("auction_items").delete().in("id", ids);
-    if (error) {
-      setPurging(false);
-      toast.error("Couldn't clear old auctions");
-      return;
-    }
-    // Same side effects as deleting one auction by hand: drop media uploaded
-    // only for it (never a source card's file) and free any unit that never sold.
-    const media = staleAuctions
-      .filter((i) => !i.source_card_id)
-      .flatMap((i) => [i.video_url, i.photo_url, ...(i.photo_urls ?? [])]);
-    await deleteMediaFromStorage(media);
-    for (const item of staleAuctions) {
-      if (item.source_card_id && !item.winner_name) {
-        await supabase.rpc("release_card_from_auction", { _card_id: item.source_card_id });
-      }
-    }
-    setPurging(false);
-    toast.success(`Cleared ${ids.length} old auction${ids.length === 1 ? "" : "s"}`);
-    fetchItems();
+    setConfirmState({
+      title: `Delete ${staleAuctions.length} old auction${staleAuctions.length === 1 ? "" : "s"}?`,
+      description: `Removes finished auctions older than ${AUCTION_RESULT_RETENTION_DAYS} days and their bid history. Recorded sales stay in Sales History.`,
+      confirmLabel: "Clear old auctions",
+      destructive: true,
+      onConfirm: async () => {
+        setPurging(true);
+        const ids = staleAuctions.map((i) => i.id);
+        const { error } = await supabase.from("auction_items").delete().in("id", ids);
+        if (error) {
+          setPurging(false);
+          toast.error("Couldn't clear old auctions");
+          return;
+        }
+        const media = staleAuctions
+          .filter((i) => !i.source_card_id)
+          .flatMap((i) => [i.video_url, i.photo_url, ...(i.photo_urls ?? [])]);
+        await deleteMediaFromStorage(media);
+        for (const item of staleAuctions) {
+          if (item.source_card_id && !item.winner_name) {
+            await supabase.rpc("release_card_from_auction", { _card_id: item.source_card_id });
+          }
+        }
+        setPurging(false);
+        toast.success(`Cleared ${ids.length} old auction${ids.length === 1 ? "" : "s"}`);
+        fetchItems();
+      },
+    });
   };
 
-  const deleteAuction = async (item: AuctionItem) => {
-    if (!confirm(`Delete the auction "${item.title}"? This removes all its bid history too.`)) return;
-    const { error } = await supabase.from("auction_items").delete().eq("id", item.id);
-    if (error) {
-      toast.error("Delete failed");
-      return;
-    }
-    toast("Deleted");
-
-    // Only clean up storage for media uploaded specifically for this
-    // auction -- if it was copied from an existing card (source_card_id
-    // set), that file is still owned by the card and must stay.
-    if (!item.source_card_id) {
-      await deleteMediaFromStorage([item.video_url, item.photo_url, ...(item.photo_urls ?? [])]);
-    }
-
-    // Only release stock if this unit never actually sold -- an ended
-    // auction with a winner already represents a completed sale, and
-    // deleting the auction record afterward shouldn't make that unit look
-    // available in the storefront again.
-    if (item.source_card_id && !item.winner_name) {
-      await supabase.rpc("release_card_from_auction", { _card_id: item.source_card_id });
-    }
+  const deleteAuction = (item: AuctionItem) => {
+    setConfirmState({
+      title: `Delete "${item.title}"?`,
+      description: "This removes all bid history for this auction. This cannot be undone.",
+      confirmLabel: "Delete auction",
+      destructive: true,
+      onConfirm: async () => {
+        const { error } = await supabase.from("auction_items").delete().eq("id", item.id);
+        if (error) {
+          toast.error("Delete failed");
+          return;
+        }
+        toast("Deleted");
+        if (!item.source_card_id) {
+          await deleteMediaFromStorage([item.video_url, item.photo_url, ...(item.photo_urls ?? [])]);
+        }
+        if (item.source_card_id && !item.winner_name) {
+          await supabase.rpc("release_card_from_auction", { _card_id: item.source_card_id });
+        }
+      },
+    });
   };
 
   const addBlock = async () => {
@@ -519,11 +528,17 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
     }
   };
 
-  const removeBlock = async (b: BlockedBidder) => {
-    if (!confirm(`Unblock ${b.phone}?`)) return;
-    const { error } = await supabase.from("blocked_bidders").delete().eq("id", b.id);
-    if (error) toast.error("Failed to unblock");
-    else toast.success("Unblocked");
+  const removeBlock = (b: BlockedBidder) => {
+    setConfirmState({
+      title: `Unblock ${b.phone}?`,
+      description: "They will be able to place bids again.",
+      confirmLabel: "Unblock",
+      onConfirm: async () => {
+        const { error } = await supabase.from("blocked_bidders").delete().eq("id", b.id);
+        if (error) toast.error("Failed to unblock");
+        else toast.success("Unblocked");
+      },
+    });
   };
 
   // Winner phone numbers deliberately never live on auction_items (public
@@ -554,54 +569,48 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
       toast.error("Couldn't find a phone number for this winner");
       return;
     }
-    if (
-      !confirm(
-        `Ban ${item.winner_name} (${phone}) for not paying "${item.title}" and rerun the auction? Bidding reopens from ${CURRENCY}${Number(item.starting_price).toFixed(0)} with a fresh timer.`
-      )
-    )
-      return;
-
-    const { error: blockError } = await supabase.from("blocked_bidders").upsert(
-      { phone, reason: `Didn't pay for "${item.title}"`, blocked_at: new Date().toISOString() },
-      { onConflict: "phone" }
-    );
-    if (blockError) {
-      toast.error("Failed to ban winner");
-      return;
-    }
-
-    // Wipe the bid state so nothing carries over from the banned winner --
-    // the relisted auction starts fresh from starting_price, same as any
-    // new auction -- and give it the same duration it originally ran for,
-    // starting now.
-    const durationMs = Math.max(
-      new Date(item.end_time).getTime() - new Date(item.start_time).getTime(),
-      60 * 60 * 1000 // floor at 1h in case the original auction was oddly short
-    );
-    const newStart = new Date();
-    const newEnd = new Date(newStart.getTime() + durationMs);
-
-    const { error: rerunError } = await supabase
-      .from("auction_items")
-      .update({
-        status: "live",
-        start_time: newStart.toISOString(),
-        end_time: newEnd.toISOString(),
-        current_bid: null,
-        current_bid_name: null,
-        current_bid_session_id: null,
-        bid_count: 0,
-        winner_session_id: null,
-        winner_name: null,
-        winner_amount: null,
-      })
-      .eq("id", item.id);
-
-    if (rerunError) {
-      toast.error(`${item.winner_name} banned, but the rerun failed -- relist "${item.title}" manually`);
-      return;
-    }
-    toast.success(`${item.winner_name} banned -- "${item.title}" relisted for ${formatCountdown(durationMs)}`);
+    setConfirmState({
+      title: `Ban ${item.winner_name} and rerun?`,
+      description: `Phone: ${phone}\nBidding on "${item.title}" reopens from ${CURRENCY}${Number(item.starting_price).toFixed(0)} with a fresh timer.`,
+      confirmLabel: "Ban & rerun",
+      destructive: true,
+      onConfirm: async () => {
+        const { error: blockError } = await supabase.from("blocked_bidders").upsert(
+          { phone, reason: `Didn't pay for "${item.title}"`, blocked_at: new Date().toISOString() },
+          { onConflict: "phone" }
+        );
+        if (blockError) {
+          toast.error("Failed to ban winner");
+          return;
+        }
+        const durationMs = Math.max(
+          new Date(item.end_time).getTime() - new Date(item.start_time).getTime(),
+          60 * 60 * 1000
+        );
+        const newStart = new Date();
+        const newEnd = new Date(newStart.getTime() + durationMs);
+        const { error: rerunError } = await supabase
+          .from("auction_items")
+          .update({
+            status: "live",
+            start_time: newStart.toISOString(),
+            end_time: newEnd.toISOString(),
+            current_bid: null,
+            current_bid_name: null,
+            current_bid_session_id: null,
+            bid_count: 0,
+            winner_session_id: null,
+            winner_name: null,
+            winner_amount: null,
+          })
+          .eq("id", item.id);
+        if (rerunError) {
+          toast.error(`${item.winner_name} banned, but rerun failed. Relist "${item.title}" manually.`);
+          return;
+        }
+        toast.success(`${item.winner_name} banned. "${item.title}" relisted for ${formatCountdown(durationMs)}.`);
+      },
+    });
   };
 
   // Same idea as getWinnerPhone but for a still-LIVE item, keyed on
@@ -633,61 +642,77 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
       toast.error("Couldn't find a phone number for this bidder");
       return;
     }
-    if (
-      !confirm(
-        `Ban ${item.current_bid_name} (${phone}) and undo their bid on "${item.title}"? This also reverts any other live auction where they're currently the top bidder.`
-      )
-    )
-      return;
-    const { data, error } = await supabase.rpc("admin_ban_and_undo_bids", {
-      _phone: phone,
-      _reason: `Suspicious bid on "${item.title}"`,
+    setConfirmState({
+      title: `Ban ${item.current_bid_name} and undo bid?`,
+      description: `Phone: ${phone}\nThis reverts "${item.title}" and any other live auction where they hold the top bid.`,
+      confirmLabel: "Ban & undo bid",
+      destructive: true,
+      onConfirm: async () => {
+        const { data, error } = await supabase.rpc("admin_ban_and_undo_bids", {
+          _phone: phone,
+          _reason: `Suspicious bid on "${item.title}"`,
+        });
+        if (error) {
+          console.error(error);
+          toast.error(error.message || "Failed to ban bidder");
+        } else {
+          const affected = data ?? [];
+          toast.success(`Banned ${item.current_bid_name}. Undid their bid on ${affected.length} live auction${affected.length === 1 ? "" : "s"}.`);
+        }
+      },
     });
-    if (error) {
-      console.error(error);
-      toast.error(error.message || "Failed to ban bidder");
-    } else {
-      const affected = data ?? [];
-      toast.success(`Banned ${item.current_bid_name} — undid their bid on ${affected.length} live auction${affected.length === 1 ? "" : "s"}`);
-    }
   };
 
-  // Buy Now purchase went unpaid. Unlike banWinnerAndRerun this doesn't wipe
-  // the auction back to starting_price -- it restores whatever bid was
-  // winning right before the buy-now (or a clean no-bids state if there
-  // wasn't one) and reopens bidding from there, since that's the actual
-  // point of "resume" rather than "restart".
-  const resumeBidding = async (item: AuctionItem) => {
-    if (!confirm(`Resume bidding on "${item.title}"? This undoes ${item.winner_name}'s unpaid Buy Now and reopens the auction from whatever was winning before it.`)) return;
-    const { error } = await supabase.rpc("admin_resume_bidding", { _auction_item_id: item.id });
-    if (error) {
-      console.error(error);
-      toast.error(error.message || "Failed to resume bidding");
-    } else {
-      toast.success(`Bidding resumed on "${item.title}"`);
-    }
+  const resumeBidding = (item: AuctionItem) => {
+    setConfirmState({
+      title: `Resume bidding on "${item.title}"?`,
+      description: `Undoes ${item.winner_name}'s unpaid Buy Now and reopens the auction from the previous winning bid.`,
+      confirmLabel: "Resume bidding",
+      onConfirm: async () => {
+        const { error } = await supabase.rpc("admin_resume_bidding", { _auction_item_id: item.id });
+        if (error) {
+          console.error(error);
+          toast.error(error.message || "Failed to resume bidding");
+        } else {
+          toast.success(`Bidding resumed on "${item.title}"`);
+        }
+      },
+    });
   };
 
-  const recordSale = async (item: AuctionItem) => {
-    if (!confirm(`Record ${item.winner_name}'s payment of ${CURRENCY}${Number(item.winner_amount).toFixed(0)} for "${item.title}" in Sales History?`)) return;
-    const { error } = await supabase.rpc("finalize_auction_sale", { _auction_item_id: item.id });
-    if (error) {
-      console.error(error);
-      toast.error(error.message || "Failed to record sale");
-    } else {
-      toast.success(`Recorded — "${item.title}" now shows in Sales History`);
-    }
+  const recordSale = (item: AuctionItem) => {
+    setConfirmState({
+      title: `Record sale for "${item.title}"?`,
+      description: `Winner: ${item.winner_name}\nAmount: ${CURRENCY}${Number(item.winner_amount).toFixed(0)}\nAdds this win to Sales History.`,
+      confirmLabel: "Record sale",
+      onConfirm: async () => {
+        const { error } = await supabase.rpc("finalize_auction_sale", { _auction_item_id: item.id });
+        if (error) {
+          console.error(error);
+          toast.error(error.message || "Failed to record sale");
+        } else {
+          toast.success(`Recorded. "${item.title}" now shows in Sales History.`);
+        }
+      },
+    });
   };
 
-  const unrecordSale = async (item: AuctionItem) => {
-    if (!confirm(`Remove this recorded sale for "${item.title}" from Sales History?`)) return;
-    const { error } = await supabase.rpc("unrecord_auction_sale", { _auction_item_id: item.id });
-    if (error) {
-      console.error(error);
-      toast.error("Failed to remove recorded sale");
-    } else {
-      toast.success("Removed from Sales History");
-    }
+  const unrecordSale = (item: AuctionItem) => {
+    setConfirmState({
+      title: "Remove recorded sale?",
+      description: `Removes "${item.title}" from Sales History.`,
+      confirmLabel: "Remove sale",
+      destructive: true,
+      onConfirm: async () => {
+        const { error } = await supabase.rpc("unrecord_auction_sale", { _auction_item_id: item.id });
+        if (error) {
+          console.error(error);
+          toast.error("Failed to remove recorded sale");
+        } else {
+          toast.success("Removed from Sales History");
+        }
+      },
+    });
   };
 
   const messageWinnerOnWhatsApp = async (item: AuctionItem) => {
@@ -962,54 +987,63 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
                             </p>
                           )}
                         </div>
-                        <div className="flex gap-1 flex-shrink-0">
+                        <div className="flex items-center gap-1 flex-shrink-0">
                           <Button size="icon" variant="ghost" className="h-7 w-7" title="Edit" onClick={() => startEdit(item)}>
                             <Pencil className="w-4 h-4 text-muted-foreground" />
                           </Button>
-                          {(status === "scheduled" || status === "live") && (
-                            <Button size="icon" variant="ghost" className="h-7 w-7" title="End now" onClick={() => endNow(item)}>
-                              <StopCircle className="w-4 h-4 text-primary" />
-                            </Button>
-                          )}
-                          {(status === "scheduled" || status === "live") && (
-                            <Button size="icon" variant="ghost" className="h-7 w-7" title="Cancel" onClick={() => cancelAuction(item)}>
-                              <Ban className="w-4 h-4 text-destructive" />
-                            </Button>
-                          )}
-                          {status === "live" && item.current_bid_session_id && (
-                            <Button size="icon" variant="ghost" className="h-7 w-7" title="Ban current bidder & undo their bid" onClick={() => banCurrentBidderAndUndo(item)}>
-                              <UserX className="w-4 h-4 text-destructive" />
-                            </Button>
-                          )}
                           {status === "ended" && item.winner_name && (
                             <Button size="icon" variant="ghost" className="h-7 w-7" title="Message winner on WhatsApp" onClick={() => messageWinnerOnWhatsApp(item)}>
                               <MessageCircle className="w-4 h-4 text-success" />
                             </Button>
                           )}
-                          {status === "ended" && item.winner_name && (
-                            recordedAuctionIds.has(item.id) ? (
-                              <Button size="icon" variant="ghost" className="h-7 w-7" title="Remove from Sales History" onClick={() => unrecordSale(item)}>
-                                <Undo2 className="w-4 h-4 text-muted-foreground" />
-                              </Button>
-                            ) : (
-                              <Button size="icon" variant="ghost" className="h-7 w-7" title="Record sale in Sales History (once paid)" onClick={() => recordSale(item)}>
-                                <Receipt className="w-4 h-4 text-primary" />
-                              </Button>
-                            )
-                          )}
-                          {status === "ended" && item.ended_via_buy_now && !recordedAuctionIds.has(item.id) && (
-                            <Button size="icon" variant="ghost" className="h-7 w-7" title="Resume bidding (Buy Now went unpaid)" onClick={() => resumeBidding(item)}>
-                              <Gavel className="w-4 h-4 text-primary" />
+                          {status === "ended" && item.winner_name && !recordedAuctionIds.has(item.id) && (
+                            <Button size="icon" variant="ghost" className="h-7 w-7" title="Record sale in Sales History (once paid)" onClick={() => recordSale(item)}>
+                              <Receipt className="w-4 h-4 text-primary" />
                             </Button>
                           )}
-                          {status === "ended" && item.winner_name && (
-                            <Button size="icon" variant="ghost" className="h-7 w-7" title="Ban winner & rerun auction (didn't pay)" onClick={() => banWinnerAndRerun(item)}>
-                              <ShieldOff className="w-4 h-4 text-destructive" />
-                            </Button>
-                          )}
-                          <Button size="icon" variant="ghost" className="h-7 w-7" title="Delete" onClick={() => deleteAuction(item)}>
-                            <Trash2 className="w-4 h-4 text-destructive" />
-                          </Button>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button size="icon" variant="ghost" className="h-7 w-7" aria-label={`More actions for ${item.title}`}>
+                                <MoreHorizontal className="w-4 h-4 text-muted-foreground" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end" className="w-52">
+                              {(status === "scheduled" || status === "live") && (
+                                <DropdownMenuItem onClick={() => endNow(item)}>
+                                  <StopCircle className="w-4 h-4 mr-2 text-primary" /> End now
+                                </DropdownMenuItem>
+                              )}
+                              {(status === "scheduled" || status === "live") && (
+                                <DropdownMenuItem onClick={() => cancelAuction(item)} className="text-destructive focus:text-destructive">
+                                  <Ban className="w-4 h-4 mr-2" /> Cancel auction
+                                </DropdownMenuItem>
+                              )}
+                              {status === "live" && item.current_bid_session_id && (
+                                <DropdownMenuItem onClick={() => banCurrentBidderAndUndo(item)} className="text-destructive focus:text-destructive">
+                                  <UserX className="w-4 h-4 mr-2" /> Ban bidder &amp; undo
+                                </DropdownMenuItem>
+                              )}
+                              {status === "ended" && item.winner_name && recordedAuctionIds.has(item.id) && (
+                                <DropdownMenuItem onClick={() => unrecordSale(item)}>
+                                  <Undo2 className="w-4 h-4 mr-2" /> Remove from Sales History
+                                </DropdownMenuItem>
+                              )}
+                              {status === "ended" && item.ended_via_buy_now && !recordedAuctionIds.has(item.id) && (
+                                <DropdownMenuItem onClick={() => resumeBidding(item)}>
+                                  <Gavel className="w-4 h-4 mr-2 text-primary" /> Resume bidding
+                                </DropdownMenuItem>
+                              )}
+                              {status === "ended" && item.winner_name && (
+                                <DropdownMenuItem onClick={() => banWinnerAndRerun(item)} className="text-destructive focus:text-destructive">
+                                  <ShieldOff className="w-4 h-4 mr-2" /> Ban winner &amp; rerun
+                                </DropdownMenuItem>
+                              )}
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem onClick={() => deleteAuction(item)} className="text-destructive focus:text-destructive">
+                                <Trash2 className="w-4 h-4 mr-2" /> Delete auction
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </div>
                     </div>
@@ -1050,6 +1084,7 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
           </CardContent>
         </Card>
       </div>
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </div>
   );
 }

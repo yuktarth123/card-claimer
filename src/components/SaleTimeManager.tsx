@@ -10,6 +10,7 @@ import { CalendarIcon, Clock, Loader2, Play } from "lucide-react"; // Added Play
 import { cn } from "@/lib/utils";
 import { format, parseISO, setHours, setMinutes, setSeconds } from "date-fns";
 import { toZonedTime, fromZonedTime } from 'date-fns-tz';
+import { ConfirmDialog, type ConfirmState } from "@/components/ConfirmDialog";
 
 const IST_TIMEZONE = 'Asia/Kolkata'; // Indian Standard Time
 
@@ -18,6 +19,7 @@ export function SaleTimeManager() {
   const [timeInput, setTimeInput] = useState("00:00");
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
 
   useEffect(() => {
     fetchSaleStartTime();
@@ -94,26 +96,30 @@ export function SaleTimeManager() {
     setIsSaving(false);
   };
 
-  const startSaleNow = async () => {
-    if (!confirm("Are you sure you want to start the sale RIGHT NOW? This will make all available cards claimable immediately.")) return;
+  const startSaleNow = () => {
+    setConfirmState({
+      title: "Start the sale right now?",
+      description: "This makes all available in-stock cards claimable immediately.",
+      confirmLabel: "Start sale now",
+      onConfirm: async () => {
+        setIsSaving(true);
+        const now = new Date();
+        const utcTimestamp = now.toISOString();
 
-    setIsSaving(true);
-    const now = new Date();
-    // Convert current time to UTC for Supabase storage
-    const utcTimestamp = now.toISOString();
+        const { error } = await supabase
+          .from("app_settings")
+          .upsert({ id: 1, sale_start_time: utcTimestamp }, { onConflict: "id" });
 
-    const { error } = await supabase
-      .from("app_settings")
-      .upsert({ id: 1, sale_start_time: utcTimestamp }, { onConflict: "id" });
-
-    if (error) {
-      console.error("Error starting sale now:", error);
-      toast.error("Failed to start sale immediately.");
-    } else {
-      toast.success("Sale started immediately!");
-      fetchSaleStartTime(); // Re-fetch to update UI with new time
-    }
-    setIsSaving(false);
+        if (error) {
+          console.error("Error starting sale now:", error);
+          toast.error("Failed to start sale immediately.");
+        } else {
+          toast.success("Sale started immediately!");
+          fetchSaleStartTime();
+        }
+        setIsSaving(false);
+      },
+    });
   };
 
   return (
@@ -172,6 +178,7 @@ export function SaleTimeManager() {
           Current sale start: {format(saleStartTime, "PPP 'at' HH:mm (O)")}
         </p>
       )}
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </div>
   );
 }
