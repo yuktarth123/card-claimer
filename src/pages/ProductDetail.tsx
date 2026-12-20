@@ -359,8 +359,8 @@ const ProductDetail = () => {
               {comingSoon && (
                 <p className="text-xs text-muted-foreground pt-1">
                   {maskPrice
-                    ? "Shipment is currently in transit. Pricing drops when stock goes live — tap below to get notified on WhatsApp."
-                    : "Pre-order incoming shipment. Tap below to get notified on WhatsApp the moment it goes live."}
+                    ? "Pricing will be shared when stock goes live. Tap below to get notified on WhatsApp."
+                    : "Pre-order item. Tap below to get notified on WhatsApp when it goes live."}
                 </p>
               )}
             </div>
@@ -478,7 +478,7 @@ const ProductDetail = () => {
                 <dd className="font-medium text-right tabular-nums">{card.quantity_available}</dd>
                 <dt className="text-muted-foreground">Status</dt>
                 <dd className={cn("font-semibold text-right", comingSoon ? "text-amber-400" : soldOut ? "text-destructive" : "text-success")}>
-                  {comingSoon ? "In Transit • Coming Soon" : soldOut ? "Out of Stock" : "In Stock"}
+                  {comingSoon ? "Coming Soon" : soldOut ? "Out of Stock" : "In Stock"}
                 </dd>
               </dl>
               {isSlab && card.slab_description && (
