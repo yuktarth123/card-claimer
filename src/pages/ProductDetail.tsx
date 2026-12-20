@@ -21,6 +21,7 @@ import {
   Truck,
   Loader2,
   Package,
+  Users,
 } from "lucide-react";
 import {
   COMING_SOON_BADGE_LABEL,
@@ -46,6 +47,7 @@ const ProductDetail = () => {
   const [pickQuantity, setPickQuantity] = useState(1);
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [claiming, setClaiming] = useState(false);
+  const [interestedCount, setInterestedCount] = useState(0);
 
   const refetchClaims = useCallback(async () => {
     if (!sessionId) return;
@@ -62,6 +64,12 @@ const ProductDetail = () => {
     const { data, error } = await supabase.from("cards").select("*").eq("id", id).maybeSingle();
     if (error) console.error("Error fetching listing:", error);
     setCard(data ?? null);
+    if (data?.status === "coming_soon") {
+      const { data: countData } = await supabase.rpc("get_coming_soon_interest_count", { _card_id: data.id });
+      setInterestedCount(Number(countData ?? 0));
+    } else {
+      setInterestedCount(0);
+    }
     setLoading(false);
   }, [id]);
 
@@ -314,9 +322,17 @@ const ProductDetail = () => {
           <div className="flex flex-col gap-5">
             <div className="space-y-2">
               {comingSoon && (
-                <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-xs font-bold text-amber-300 tracking-wide">
-                  <Clock className="w-3.5 h-3.5" />
-                  {COMING_SOON_BADGE_LABEL}
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-xs font-bold text-amber-300 tracking-wide">
+                    <Clock className="w-3.5 h-3.5" />
+                    {COMING_SOON_BADGE_LABEL}
+                  </div>
+                  {interestedCount > 0 && (
+                    <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-success/15 border border-success/40 text-xs font-bold text-success">
+                      <Users className="w-3.5 h-3.5" />
+                      {interestedCount} trainer{interestedCount === 1 ? "" : "s"} waiting
+                    </div>
+                  )}
                 </div>
               )}
               <h1 className="text-2xl sm:text-3xl font-black leading-tight text-balance">{card.name}</h1>
@@ -387,14 +403,19 @@ const ProductDetail = () => {
                     href={buildNotifyWhatsAppLink(card, name)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    onClick={() =>
+                    onClick={() => {
                       recordNotifyOptIn(card.id, {
                         buyerName: name,
                         buyerPhone: phone,
                         sessionId,
                         source: "detail_page",
-                      })
-                    }
+                      });
+                      setTimeout(() => {
+                        supabase.rpc("get_coming_soon_interest_count", { _card_id: card.id }).then(({ data }) => {
+                          if (data != null) setInterestedCount(Number(data));
+                        });
+                      }, 800);
+                    }}
                   >
                     <MessageCircle className="w-5 h-5 mr-2 shrink-0" />
                     Notify Me on WhatsApp

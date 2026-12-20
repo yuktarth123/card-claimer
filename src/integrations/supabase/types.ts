@@ -775,6 +775,17 @@ export type Database = {
         Args: { _card_id: string; _buyer_phones: string[] }
         Returns: number
       }
+      get_coming_soon_interest_counts: {
+        Args: never
+        Returns: {
+          card_id: string
+          interested_count: number
+        }[]
+      }
+      get_coming_soon_interest_count: {
+        Args: { _card_id: string }
+        Returns: number
+      }
       admin_release_claim: { Args: { _claim_id: string }; Returns: undefined }
       admin_cancel_order: { Args: { _order_id: string }; Returns: Json }
       admin_release_break_slot_claim: { Args: { _claim_id: string }; Returns: undefined }

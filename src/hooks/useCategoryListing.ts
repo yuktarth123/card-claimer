@@ -20,6 +20,7 @@ export function useCategoryListing(itemType: ItemType) {
   const { name, phone, sessionId } = useBuyer();
   const [cards, setCards] = useState<Card[]>([]);
   const [claims, setClaims] = useState<Claim[]>([]);
+  const [interestCountsByCard, setInterestCountsByCard] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
   const [isSaleLive, setIsSaleLive] = useState(false);
   const [saleStartTime, setSaleStartTime] = useState<string | null>(null);
@@ -55,6 +56,17 @@ export function useCategoryListing(itemType: ItemType) {
 
       if (mounted && cardsData) setCards(cardsData);
       if (cardsError) console.error(`Error fetching ${itemType} cards:`, cardsError);
+
+      if (cardsData?.some((c) => c.status === "coming_soon")) {
+        const { data: countsData } = await supabase.rpc("get_coming_soon_interest_counts");
+        if (mounted && countsData) {
+          const map: Record<string, number> = {};
+          for (const row of countsData) {
+            map[row.card_id] = Number(row.interested_count);
+          }
+          setInterestCountsByCard(map);
+        }
+      }
 
       const { data: settingsData, error: settingsError } = await supabase
         .from("app_settings")
@@ -260,6 +272,7 @@ export function useCategoryListing(itemType: ItemType) {
     saleStartTime,
     myClaimsByCard,
     myPendingClaims,
+    interestCountsByCard,
     refetchClaims,
     handleClaim,
     handleUnclaim,

@@ -14,6 +14,7 @@ interface Props {
   visible: Card[];
   loading: boolean;
   myClaimsByCard: Record<string, Claim[]>;
+  interestCountsByCard?: Record<string, number>;
   onClaim: (card: Card, quantity: number) => void;
   onUnclaim: (claim: Claim, toastId?: string | number) => void;
   buyerName: string;
@@ -31,6 +32,7 @@ export function CategoryGrid({
   visible,
   loading,
   myClaimsByCard,
+  interestCountsByCard,
   onClaim,
   onUnclaim,
   buyerName,
@@ -75,6 +77,7 @@ export function CategoryGrid({
           key={c.id}
           card={c}
           myClaims={myClaimsByCard[c.id] ?? NO_CLAIMS}
+          interestedCount={interestCountsByCard?.[c.id] ?? 0}
           onClaim={onClaim}
           onUnclaim={onUnclaim}
           disabled={!buyerName && isSaleLive}

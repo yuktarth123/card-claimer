@@ -29,6 +29,7 @@ const Singles = () => {
     isSaleLive,
     myClaimsByCard,
     myPendingClaims,
+    interestCountsByCard,
     refetchClaims,
     handleClaim,
     handleUnclaim,
@@ -270,6 +271,7 @@ const Singles = () => {
           visible={visible}
           loading={loading}
           myClaimsByCard={myClaimsByCard}
+          interestCountsByCard={interestCountsByCard}
           onClaim={handleClaim}
           onUnclaim={handleUnclaim}
           buyerName={name}

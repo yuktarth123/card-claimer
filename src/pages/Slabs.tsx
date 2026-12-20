@@ -29,6 +29,7 @@ const Slabs = () => {
     isSaleLive,
     myClaimsByCard,
     myPendingClaims,
+    interestCountsByCard,
     refetchClaims,
     handleClaim,
     handleUnclaim,
@@ -221,6 +222,7 @@ const Slabs = () => {
           visible={visible}
           loading={loading}
           myClaimsByCard={myClaimsByCard}
+          interestCountsByCard={interestCountsByCard}
           onClaim={handleClaim}
           onUnclaim={handleUnclaim}
           buyerName={name}

@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CLAIM_DURATION_MINUTES, ITEM_TYPES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, COMING_SOON_BADGE_LABEL, COMING_SOON_BUTTON_LABEL } from "@/config";
 import type { Database } from "@/integrations/supabase/types";
-import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2, Clock, MessageCircle } from "lucide-react";
+import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2, Clock, MessageCircle, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isComingSoon, shouldMaskPrice, formatInr, buildNotifyWhatsAppLink, recordNotifyOptIn } from "@/lib/inventory";
 import ClaimCountdown from "./ClaimCountdown";
@@ -18,13 +18,14 @@ type Claim = Database["public"]["Tables"]["claims"]["Row"];
 interface Props {
   card: Card;
   myClaims: Claim[];
+  interestedCount?: number;
   onClaim: (card: Card, quantity: number) => void;
   onUnclaim: (claim: Claim, toastId?: string | number) => void;
   disabled?: boolean;
   isSaleLive: boolean;
 }
 
-function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive }: Props) {
+function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim, disabled, isSaleLive }: Props) {
   const [pickQuantity, setPickQuantity] = useState(1);
   const [isCarouselOpen, setIsCarouselOpen] = useState(false);
   const [initialMediaIndex, setInitialMediaIndex] = useState(0);
@@ -428,6 +429,11 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
                 )}
               </div>
             </div>
+            {comingSoon && interestedCount > 0 && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success/15 border border-success/30 text-[10px] font-bold text-success shrink-0">
+                <Users className="w-3 h-3" /> {interestedCount} waiting
+              </span>
+            )}
           </div>
 
           {comingSoon ? (
