@@ -392,6 +392,47 @@ export type Database = {
         }
         Relationships: []
       }
+      coming_soon_notifications: {
+        Row: {
+          buyer_name: string | null
+          buyer_phone: string | null
+          buyer_session_id: string | null
+          card_id: string
+          card_name: string
+          created_at: string
+          id: string
+          source: string
+        }
+        Insert: {
+          buyer_name?: string | null
+          buyer_phone?: string | null
+          buyer_session_id?: string | null
+          card_id: string
+          card_name: string
+          created_at?: string
+          id?: string
+          source?: string
+        }
+        Update: {
+          buyer_name?: string | null
+          buyer_phone?: string | null
+          buyer_session_id?: string | null
+          card_id?: string
+          card_name?: string
+          created_at?: string
+          id?: string
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "coming_soon_notifications_card_id_fkey"
+            columns: ["card_id"]
+            isOneToOne: false
+            referencedRelation: "cards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       claims: {
         Row: {
           buyer_name: string
@@ -676,6 +717,46 @@ export type Database = {
       get_referrer_breakdown: {
         Args: { _days?: number }
         Returns: { referrer: string; visits: number }[]
+      }
+      record_notify_opt_in: {
+        Args: {
+          _card_id: string
+          _buyer_name?: string | null
+          _buyer_phone?: string | null
+          _session_id?: string | null
+          _source?: string
+        }
+        Returns: undefined
+      }
+      get_notify_opt_in_summary: {
+        Args: { _days?: number }
+        Returns: {
+          total_opt_ins: number
+          unique_users: number
+          unique_items: number
+          opt_ins_today: number
+        }[]
+      }
+      get_notify_opt_in_by_item: {
+        Args: { _days?: number }
+        Returns: {
+          card_id: string
+          card_name: string
+          total_opt_ins: number
+          unique_users: number
+        }[]
+      }
+      get_recent_notify_opt_ins: {
+        Args: { _days?: number; _limit?: number }
+        Returns: {
+          id: string
+          card_id: string
+          card_name: string
+          buyer_name: string | null
+          buyer_phone: string | null
+          source: string
+          created_at: string
+        }[]
       }
       admin_release_claim: { Args: { _claim_id: string }; Returns: undefined }
       admin_release_break_slot_claim: { Args: { _claim_id: string }; Returns: undefined }

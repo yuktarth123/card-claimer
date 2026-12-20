@@ -1,5 +1,6 @@
 import { CURRENCY, SELLER_NAME, SELLER_WHATSAPP } from "@/config";
 import { buildWhatsAppLink } from "@/lib/utils";
+import { supabase } from "@/integrations/supabase/client";
 
 export type InventoryStatus = "in_stock" | "coming_soon";
 
@@ -50,4 +51,33 @@ export function buildNotifyWhatsAppLink(
     : `• Est. Drop Price: ${formatInr(effectivePrice)}`;
   const message = `${greeting}\n\nPlease notify me when this incoming item goes live:\n• ${card.name}${details ? ` (${details})` : ""}\n${priceLine}\n${itemUrl}`;
   return buildWhatsAppLink(SELLER_WHATSAPP, message);
+}
+
+/** Records a WhatsApp notify opt-in in Supabase without blocking navigation. */
+export function recordNotifyOptIn(
+  cardId: string,
+  options?: {
+    buyerName?: string;
+    buyerPhone?: string;
+    sessionId?: string;
+    source?: "card_tile" | "detail_page";
+  }
+): void {
+  if (typeof window === "undefined") return;
+  const buyerName = options?.buyerName || localStorage.getItem("tcg_buyer_name") || null;
+  const buyerPhone = options?.buyerPhone || localStorage.getItem("tcg_buyer_phone") || null;
+  const sessionId = options?.sessionId || localStorage.getItem("tcg_buyer_session") || null;
+  const source = options?.source ?? "card_tile";
+
+  supabase
+    .rpc("record_notify_opt_in", {
+      _card_id: cardId,
+      _buyer_name: buyerName,
+      _buyer_phone: buyerPhone,
+      _session_id: sessionId,
+      _source: source,
+    })
+    .then(({ error }) => {
+      if (error) console.error("Error recording notify opt-in:", error);
+    });
 }

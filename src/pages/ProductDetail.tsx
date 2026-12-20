@@ -29,7 +29,7 @@ import {
   SELLER_NAME,
 } from "@/config";
 import { CATEGORY_META } from "@/lib/categoryMeta";
-import { buildNotifyWhatsAppLink, formatInr, isComingSoon, shouldMaskPrice } from "@/lib/inventory";
+import { buildNotifyWhatsAppLink, formatInr, isComingSoon, shouldMaskPrice, recordNotifyOptIn } from "@/lib/inventory";
 import { cn } from "@/lib/utils";
 
 type Card = Database["public"]["Tables"]["cards"]["Row"];
@@ -383,7 +383,19 @@ const ProductDetail = () => {
                   asChild
                   className="w-full h-12 font-bold border-success/50 text-success hover:bg-success/15 hover:text-success"
                 >
-                  <a href={buildNotifyWhatsAppLink(card, name)} target="_blank" rel="noopener noreferrer">
+                  <a
+                    href={buildNotifyWhatsAppLink(card, name)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() =>
+                      recordNotifyOptIn(card.id, {
+                        buyerName: name,
+                        buyerPhone: phone,
+                        sessionId,
+                        source: "detail_page",
+                      })
+                    }
+                  >
                     <MessageCircle className="w-5 h-5 mr-2 shrink-0" />
                     Notify Me on WhatsApp
                   </a>

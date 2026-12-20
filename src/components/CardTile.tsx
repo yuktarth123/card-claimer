@@ -4,7 +4,7 @@ import { CLAIM_DURATION_MINUTES, ITEM_TYPES, PREORDER_MIN_DAYS, PREORDER_MAX_DAY
 import type { Database } from "@/integrations/supabase/types";
 import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2, Clock, MessageCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isComingSoon, shouldMaskPrice, formatInr, buildNotifyWhatsAppLink } from "@/lib/inventory";
+import { isComingSoon, shouldMaskPrice, formatInr, buildNotifyWhatsAppLink, recordNotifyOptIn } from "@/lib/inventory";
 import ClaimCountdown from "./ClaimCountdown";
 import { addDays, addMinutes, format, isPast } from "date-fns";
 import React, { useState, useMemo, useRef, useEffect } from "react";
@@ -450,6 +450,7 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
                   href={buildNotifyWhatsAppLink(card)}
                   target="_blank"
                   rel="noopener noreferrer"
+                  onClick={() => recordNotifyOptIn(card.id, { source: "card_tile" })}
                 >
                   <MessageCircle className="w-3.5 h-3.5 mr-1 shrink-0" />
                   <span className="truncate">Notify Me on WhatsApp</span>

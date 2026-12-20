@@ -2,10 +2,36 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Eye, Users, Clock, CalendarDays, Smartphone, Chrome, MonitorSmartphone, Link2, FileText } from "lucide-react";
+import { Loader2, Eye, Users, Clock, CalendarDays, Smartphone, Chrome, MonitorSmartphone, Link2, FileText, Bell, MessageCircle, Package } from "lucide-react";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid } from "recharts";
 import { format } from "date-fns";
+import { buildWhatsAppLink } from "@/lib/utils";
+import { SELLER_NAME } from "@/config";
+
+interface NotifySummary {
+  total_opt_ins: number;
+  unique_users: number;
+  unique_items: number;
+  opt_ins_today: number;
+}
+
+interface NotifyByItem {
+  card_id: string;
+  card_name: string;
+  total_opt_ins: number;
+  unique_users: number;
+}
+
+interface NotifyOptInRow {
+  id: string;
+  card_id: string;
+  card_name: string;
+  buyer_name: string | null;
+  buyer_phone: string | null;
+  source: string;
+  created_at: string;
+}
 
 interface Overview {
   total_visits: number;
@@ -98,6 +124,9 @@ export function AnalyticsDashboard() {
   const [pageRows, setPageRows] = useState<Row[]>([]);
   const [referrerRows, setReferrerRows] = useState<Row[]>([]);
   const [dailyRows, setDailyRows] = useState<{ visit_date: string; visits: number }[]>([]);
+  const [notifySummary, setNotifySummary] = useState<NotifySummary | null>(null);
+  const [notifyByItem, setNotifyByItem] = useState<NotifyByItem[]>([]);
+  const [recentOptIns, setRecentOptIns] = useState<NotifyOptInRow[]>([]);
 
   useEffect(() => {
     let mounted = true;
@@ -105,7 +134,7 @@ export function AnalyticsDashboard() {
 
     const load = async () => {
       setLoading(true);
-      const [ov, dev, br, os, daily, pages, refs] = await Promise.all([
+      const [ov, dev, br, os, daily, pages, refs, nSum, nItem, nRecent] = await Promise.all([
         supabase.rpc("get_visitor_overview", { _days }),
         supabase.rpc("get_device_breakdown", { _days }),
         supabase.rpc("get_browser_breakdown", { _days }),
@@ -113,6 +142,9 @@ export function AnalyticsDashboard() {
         supabase.rpc("get_daily_visits", { _days }),
         supabase.rpc("get_top_entry_pages", { _days }),
         supabase.rpc("get_referrer_breakdown", { _days }),
+        supabase.rpc("get_notify_opt_in_summary", { _days }),
+        supabase.rpc("get_notify_opt_in_by_item", { _days }),
+        supabase.rpc("get_recent_notify_opt_ins", { _days, _limit: 50 }),
       ]);
       if (!mounted) return;
 
@@ -125,6 +157,13 @@ export function AnalyticsDashboard() {
       if (pages.data) setPageRows(pages.data.map((d: { entry_path: string; visits: number }) => ({ label: d.entry_path, visits: d.visits })));
       if (refs.data) setReferrerRows(refs.data.map((d: { referrer: string; visits: number }) => ({ label: d.referrer, visits: d.visits })));
       if (daily.data) setDailyRows(daily.data);
+
+      if (nSum.error) console.error("Error fetching notify opt-in summary:", nSum.error);
+      else if (nSum.data?.[0]) setNotifySummary(nSum.data[0]);
+      if (nItem.error) console.error("Error fetching notify opt-ins by item:", nItem.error);
+      else if (nItem.data) setNotifyByItem(nItem.data);
+      if (nRecent.error) console.error("Error fetching recent notify opt-ins:", nRecent.error);
+      else if (nRecent.data) setRecentOptIns(nRecent.data);
 
       setLoading(false);
     };
@@ -200,6 +239,88 @@ export function AnalyticsDashboard() {
         <BreakdownCard title="Operating System" icon={<Smartphone className="w-4 h-4 text-primary" />} rows={osRows} emptyLabel="No OS data yet." />
         <BreakdownCard title="Referral Source" icon={<Link2 className="w-4 h-4 text-primary" />} rows={referrerRows} emptyLabel="No referrer data yet." />
         <BreakdownCard title="Top Entry Pages" icon={<FileText className="w-4 h-4 text-primary" />} rows={pageRows} emptyLabel="No page data yet." />
+      </div>
+
+      {/* Coming Soon WhatsApp Notification Opt-Ins */}
+      <div className="space-y-4 pt-2 border-t border-border">
+        <div className="flex items-center gap-2 pt-2">
+          <Bell className="w-5 h-5 text-amber-400" />
+          <h2 className="text-lg font-bold">Coming Soon WhatsApp Opt-Ins</h2>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <StatTile label="Total opt-ins" value={formatCompact(notifySummary?.total_opt_ins ?? 0)} icon={<Bell className="w-3.5 h-3.5 text-amber-400" />} />
+          <StatTile label="Unique trainers" value={formatCompact(notifySummary?.unique_users ?? 0)} icon={<Users className="w-3.5 h-3.5 text-amber-400" />} />
+          <StatTile label="Items requested" value={formatCompact(notifySummary?.unique_items ?? 0)} icon={<Package className="w-3.5 h-3.5 text-amber-400" />} />
+          <StatTile label="Opt-ins today" value={formatCompact(notifySummary?.opt_ins_today ?? 0)} icon={<CalendarDays className="w-3.5 h-3.5 text-amber-400" />} />
+        </div>
+
+        <div className="grid lg:grid-cols-2 gap-4">
+          <BreakdownCard
+            title="Most Requested Items"
+            icon={<Bell className="w-4 h-4 text-amber-400" />}
+            rows={notifyByItem.map((i) => ({ label: i.card_name, visits: i.total_opt_ins }))}
+            emptyLabel="No WhatsApp notification opt-ins yet."
+          />
+
+          <Card className="gradient-card-bg border-border">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <MessageCircle className="w-4 h-4 text-success" /> Recent Opt-Ins
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {recentOptIns.length === 0 ? (
+                <p className="text-sm text-muted-foreground">No opt-ins recorded in this range yet.</p>
+              ) : (
+                <ul className="space-y-2 max-h-80 overflow-y-auto pr-1">
+                  {recentOptIns.map((row) => {
+                    const waUrl = row.buyer_phone
+                      ? buildWhatsAppLink(
+                          row.buyer_phone,
+                          `Hi${row.buyer_name ? ` ${row.buyer_name}` : ""}! Good news from ${SELLER_NAME}, ${row.card_name} is now available. Check it out on our store!`
+                        )
+                      : null;
+                    return (
+                      <li key={row.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/40 p-2.5 text-sm">
+                        <div className="min-w-0">
+                          <p className="font-semibold truncate">
+                            {row.buyer_name || "Anonymous Trainer"}
+                            {row.buyer_phone && (
+                              <span className="ml-1.5 text-xs font-normal text-muted-foreground">{row.buyer_phone}</span>
+                            )}
+                          </p>
+                          <a
+                            href={`/item/${row.card_id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-primary hover:underline truncate block"
+                          >
+                            {row.card_name}
+                          </a>
+                          <p className="text-[11px] text-muted-foreground">
+                            {format(new Date(row.created_at), "MMM d, h:mm a")} · {row.source === "detail_page" ? "Detail page" : "Card"}
+                          </p>
+                        </div>
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            aria-label={`Message ${row.buyer_name || row.buyer_phone} on WhatsApp`}
+                            className="shrink-0 inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success hover:bg-success/20 transition"
+                          >
+                            <MessageCircle className="w-3.5 h-3.5" /> Ping
+                          </a>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
   );
