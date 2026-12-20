@@ -247,7 +247,10 @@ const ProductDetail = () => {
                 <img
                   src={mediaUrls[activeMediaIndex]}
                   alt={card.name}
-                  className="w-full h-full object-cover"
+                  className={cn(
+                    "w-full h-full",
+                    card.item_type === "sealed_product" || card.item_type === "accessory" ? "object-contain bg-white p-3" : "object-cover"
+                  )}
                 />
               ) : (
                 <div className="w-full h-full flex flex-col items-center justify-center text-muted-foreground gap-2 p-6 text-center">

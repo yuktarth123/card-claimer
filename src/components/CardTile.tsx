@@ -259,7 +259,8 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
                   alt={card.name}
                   loading="lazy"
                   className={cn(
-                    "absolute inset-0 w-full h-full object-cover transition-[opacity,transform] duration-700 ease-in-out group-hover:scale-105",
+                    "absolute inset-0 w-full h-full transition-[opacity,transform] duration-700 ease-in-out group-hover:scale-105",
+                    card.item_type === "sealed_product" || card.item_type === "accessory" ? "object-contain bg-white p-2" : "object-cover",
                     i === slideIndex ? "opacity-100" : "opacity-0"
                   )}
                 />
@@ -269,7 +270,10 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
                 src={currentDisplayMediaUrl}
                 alt={card.name}
                 loading="lazy"
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                className={cn(
+                  "w-full h-full transition-transform duration-500 group-hover:scale-105",
+                  card.item_type === "sealed_product" || card.item_type === "accessory" ? "object-contain bg-white p-2" : "object-cover"
+                )}
               />
             )
           ) : (
@@ -362,7 +366,7 @@ function CardTileImpl({ card, myClaims, onClaim, onUnclaim, disabled, isSaleLive
             </div>
           )}
           {allMediaUrls.length > 1 && (
-            <div className="absolute bottom-2 right-2">
+            <div className="absolute bottom-2 left-2 z-10">
               <div className="shrink-0 bg-black/60 text-white px-1.5 py-0.5 rounded-full text-[10px] font-bold flex items-center gap-1">
                 <Images className="w-3 h-3" /> {allMediaUrls.length}
               </div>
