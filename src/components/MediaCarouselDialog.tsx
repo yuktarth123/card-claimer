@@ -75,18 +75,18 @@ const MediaCarouselDialog: React.FC<MediaCarouselDialogProps> = ({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="fixed inset-0 left-0 top-0 z-50 flex h-[100dvh] w-screen max-w-none translate-x-0 translate-y-0 items-center justify-center overflow-hidden rounded-none border-none bg-black/90 p-0 shadow-none sm:rounded-none [&>button]:hidden">
         <DialogTitle className="sr-only">Media viewer</DialogTitle>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          aria-label="Close media viewer"
-          className="fixed right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))] z-[60] h-10 w-10 rounded-full bg-black/60 text-white backdrop-blur-sm hover:bg-black/80 hover:text-white"
-          onClick={() => onOpenChange(false)}
-        >
-          <X className="h-5 w-5" />
-        </Button>
 
         <div className="relative flex h-full w-full flex-1 items-center justify-center p-4 sm:p-10">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Close media viewer"
+            className="fixed right-[max(1rem,env(safe-area-inset-right))] top-[max(1rem,env(safe-area-inset-top))] z-[60] h-10 w-10 rounded-full bg-black/60 text-white backdrop-blur-sm hover:bg-black/80 hover:text-white"
+            onClick={() => onOpenChange(false)}
+          >
+            <X className="h-5 w-5" />
+          </Button>
           <div className="overflow-hidden w-full h-full flex items-center justify-center" ref={emblaRef}>
             <div className="flex h-full w-full">
               {mediaUrls.map((url, index) => (
