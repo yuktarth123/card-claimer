@@ -5,11 +5,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
-import { Receipt, Search, MessageCircle, PackageCheck, Sparkles, Gavel } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
+import { Receipt, Search, MessageCircle, PackageCheck, Sparkles, Gavel, Trash2, Loader2, AlertTriangle } from "lucide-react";
 import { CURRENCY, SELLER_NAME } from "@/config";
-import { buildWhatsAppLink, cn } from "@/lib/utils";
+import { buildWhatsAppLink } from "@/lib/utils";
 import { format } from "date-fns";
+import { toast } from "sonner";
 import MediaCarouselDialog from "./MediaCarouselDialog";
 
 type Transaction = Database["public"]["Tables"]["transactions"]["Row"];
@@ -60,7 +61,9 @@ export function SalesHistory() {
   const [search, setSearch] = useState("");
   const [saleFilter, setSaleFilter] = useState(ALL);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
-  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [lightbox, setLightbox] = useState<{ urls: string[]; index: number } | null>(null);
 
   const fetchTransactions = async () => {
     const { data, error } = await supabase
@@ -128,6 +131,40 @@ export function SalesHistory() {
     return buildWhatsAppLink(o.buyer_phone, message);
   };
 
+  const openOrderMedia = (order: Order, clickedUrl?: string) => {
+    const urls = order.items.map((i) => i.photo_url).filter((u): u is string => Boolean(u));
+    if (urls.length === 0) return;
+    const idx = clickedUrl ? Math.max(0, urls.indexOf(clickedUrl)) : 0;
+    setLightbox({ urls, index: idx });
+  };
+
+  const handleConfirmCancelOrder = async () => {
+    if (!cancelTarget) return;
+    setCancelling(true);
+    const { data, error } = await supabase.rpc("admin_cancel_order", {
+      _order_id: cancelTarget.order_id,
+    });
+    setCancelling(false);
+    if (error) {
+      console.error("Error cancelling order:", error);
+      toast.error(error.message || "Failed to cancel order.");
+      return;
+    }
+    const result = (data as { restocked_items?: number; restocked_units?: number; missing_items?: number } | null) ?? {};
+    const restockedUnits = Number(result.restocked_units ?? 0);
+    const missingItems = Number(result.missing_items ?? 0);
+    const summary =
+      missingItems > 0
+        ? `Order cancelled. Restocked ${restockedUnits} unit${restockedUnits === 1 ? "" : "s"} (${missingItems} deleted listing${missingItems === 1 ? "" : "s"} skipped).`
+        : `Order cancelled. Restocked ${restockedUnits} unit${restockedUnits === 1 ? "" : "s"}.`;
+    toast.success(summary);
+    if (selectedOrder?.order_id === cancelTarget.order_id) {
+      setSelectedOrder(null);
+    }
+    setCancelTarget(null);
+    fetchTransactions();
+  };
+
   return (
     <>
       <Card className="gradient-card-bg border-border">
@@ -187,13 +224,23 @@ export function SalesHistory() {
                     className="flex items-center gap-3 p-2 rounded-lg border border-border bg-background/40 cursor-pointer hover:border-primary/50 transition"
                     onClick={() => setSelectedOrder(o)}
                   >
-                    <div className="w-10 h-12 flex-shrink-0 rounded overflow-hidden bg-muted flex items-center justify-center">
-                      {thumb ? (
+                    {thumb ? (
+                      <button
+                        type="button"
+                        aria-label={`View image${o.items.length > 1 ? "s" : ""} for ${o.buyer_name}'s order`}
+                        className="w-10 h-12 flex-shrink-0 rounded overflow-hidden bg-muted flex items-center justify-center ring-offset-background hover:ring-2 hover:ring-primary transition"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openOrderMedia(o, thumb);
+                        }}
+                      >
                         <img src={thumb} alt="" className="w-full h-full object-cover" />
-                      ) : (
+                      </button>
+                    ) : (
+                      <div className="w-10 h-12 flex-shrink-0 rounded overflow-hidden bg-muted flex items-center justify-center">
                         <Sparkles className="w-4 h-4 text-muted-foreground" />
-                      )}
-                    </div>
+                      </div>
+                    )}
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold truncate flex items-center gap-1.5">
                         {o.buyer_name}
@@ -212,20 +259,36 @@ export function SalesHistory() {
                         {o.sale_id && saleNameById[o.sale_id] ? ` • ${saleNameById[o.sale_id]}` : ""}
                       </p>
                     </div>
-                    {link ? (
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      {link ? (
+                        <Button
+                          asChild
+                          size="sm"
+                          className="bg-success hover:bg-success/90 text-success-foreground flex-shrink-0"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <a href={link} target="_blank" rel="noopener noreferrer">
+                            <MessageCircle className="w-4 h-4 mr-1.5" /> WhatsApp
+                          </a>
+                        </Button>
+                      ) : (
+                        <span className="text-xs text-muted-foreground flex-shrink-0">No phone</span>
+                      )}
                       <Button
-                        asChild
-                        size="sm"
-                        className="bg-success hover:bg-success/90 text-success-foreground flex-shrink-0"
-                        onClick={(e) => e.stopPropagation()}
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        title="Cancel order & restock items"
+                        aria-label={`Cancel ${o.buyer_name}'s order`}
+                        className="h-8 w-8 text-destructive hover:bg-destructive/15 hover:text-destructive"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setCancelTarget(o);
+                        }}
                       >
-                        <a href={link} target="_blank" rel="noopener noreferrer">
-                          <MessageCircle className="w-4 h-4 mr-1.5" /> WhatsApp
-                        </a>
+                        <Trash2 className="w-4 h-4" />
                       </Button>
-                    ) : (
-                      <span className="text-xs text-muted-foreground flex-shrink-0">No phone</span>
-                    )}
+                    </div>
                   </div>
                 );
               })
@@ -274,19 +337,20 @@ export function SalesHistory() {
               <div className="space-y-2">
                 {selectedOrder.items.map((item) => (
                   <div key={item.id} className="flex items-center gap-3 p-2 rounded-lg border border-border">
-                    <div
-                      className={cn(
-                        "w-14 h-20 flex-shrink-0 rounded overflow-hidden bg-muted flex items-center justify-center",
-                        item.photo_url && "cursor-pointer"
-                      )}
-                      onClick={() => item.photo_url && setLightboxUrl(item.photo_url)}
-                    >
-                      {item.photo_url ? (
+                    {item.photo_url ? (
+                      <button
+                        type="button"
+                        aria-label={`View image for ${item.card_name}`}
+                        className="w-14 h-20 flex-shrink-0 rounded overflow-hidden bg-muted flex items-center justify-center ring-offset-background hover:ring-2 hover:ring-primary transition"
+                        onClick={() => openOrderMedia(selectedOrder, item.photo_url!)}
+                      >
                         <img src={item.photo_url} alt={item.card_name} className="w-full h-full object-cover" />
-                      ) : (
+                      </button>
+                    ) : (
+                      <div className="w-14 h-20 flex-shrink-0 rounded overflow-hidden bg-muted flex items-center justify-center">
                         <Sparkles className="w-5 h-5 text-muted-foreground" />
-                      )}
-                    </div>
+                      </div>
+                    )}
                     <div className="flex-1 min-w-0">
                       <p className="font-semibold truncate">{item.card_name}</p>
                       <p className="text-xs text-muted-foreground">Qty {item.quantity}</p>
@@ -304,15 +368,69 @@ export function SalesHistory() {
                   {CURRENCY}{selectedOrder.total.toFixed(0)}
                 </span>
               </div>
+
+              <DialogFooter className="pt-2">
+                <Button
+                  type="button"
+                  variant="destructive"
+                  className="w-full sm:w-auto"
+                  onClick={() => setCancelTarget(selectedOrder)}
+                >
+                  <Trash2 className="w-4 h-4 mr-1.5" /> Cancel Order & Restock
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!cancelTarget} onOpenChange={(open) => !open && !cancelling && setCancelTarget(null)}>
+        <DialogContent className="sm:max-w-md">
+          {cancelTarget && (
+            <>
+              <DialogHeader>
+                <DialogTitle className="flex items-center gap-2 text-destructive">
+                  <AlertTriangle className="w-5 h-5" /> Cancel order & restock?
+                </DialogTitle>
+                <DialogDescription>
+                  This will remove {cancelTarget.buyer_name}'s order ({CURRENCY}{cancelTarget.total.toFixed(0)}) from Sales History and return its items to stock. This cannot be undone.
+                </DialogDescription>
+              </DialogHeader>
+
+              <ul className="space-y-1.5 max-h-56 overflow-y-auto py-1 text-sm">
+                {cancelTarget.items.map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-2 rounded-md border border-border bg-background/40 px-2.5 py-1.5">
+                    <span className="truncate">{item.card_name}</span>
+                    <span className="shrink-0 text-xs font-semibold tabular-nums">
+                      {item.original_card_id ? (
+                        <span className="text-success">+{item.quantity} restock</span>
+                      ) : (
+                        <span className="text-muted-foreground">listing deleted</span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <DialogFooter className="gap-2">
+                <Button type="button" variant="outline" onClick={() => setCancelTarget(null)} disabled={cancelling}>
+                  Keep Order
+                </Button>
+                <Button type="button" variant="destructive" onClick={handleConfirmCancelOrder} disabled={cancelling}>
+                  {cancelling ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Trash2 className="w-4 h-4 mr-1.5" />}
+                  Confirm Cancel & Restock
+                </Button>
+              </DialogFooter>
             </>
           )}
         </DialogContent>
       </Dialog>
 
       <MediaCarouselDialog
-        open={!!lightboxUrl}
-        onOpenChange={(open) => !open && setLightboxUrl(null)}
-        mediaUrls={lightboxUrl ? [lightboxUrl] : []}
+        open={!!lightbox}
+        onOpenChange={(open) => !open && setLightbox(null)}
+        mediaUrls={lightbox?.urls ?? []}
+        initialIndex={lightbox?.index ?? 0}
       />
     </>
   );

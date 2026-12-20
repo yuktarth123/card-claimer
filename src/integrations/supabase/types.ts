@@ -776,6 +776,7 @@ export type Database = {
         Returns: number
       }
       admin_release_claim: { Args: { _claim_id: string }; Returns: undefined }
+      admin_cancel_order: { Args: { _order_id: string }; Returns: Json }
       admin_release_break_slot_claim: { Args: { _claim_id: string }; Returns: undefined }
       admin_mark_break_slot_sold: {
         Args: { _claim_id: string }
