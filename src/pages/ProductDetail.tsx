@@ -403,7 +403,7 @@ const ProductDetail = () => {
                   className="w-full h-12 font-bold border-amber-500/50 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
                 >
                   <Mail className="w-5 h-5 mr-2 shrink-0" />
-                  Notify Me by Email
+                  Notify Me
                 </Button>
               </div>
             ) : !soldOut ? (

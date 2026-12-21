@@ -457,7 +457,7 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
                 className="w-full h-8 px-2 text-xs font-semibold border-amber-500/40 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
               >
                 <Mail className="w-3.5 h-3.5 mr-1 shrink-0" />
-                <span className="truncate">Notify Me by Email</span>
+                <span className="truncate">Notify Me</span>
               </Button>
             </div>
           ) : !soldOut && (
