@@ -345,9 +345,11 @@ const ProductDetail = () => {
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-4 space-y-1">
-              <p className={cn("text-xs font-semibold uppercase tracking-wider", comingSoon ? "text-amber-400" : "text-muted-foreground")}>
-                {comingSoon ? (maskPrice ? "Drop Price" : "Est. Drop Price") : "Price"}
-              </p>
+              {!comingSoon && (
+                <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Price
+                </p>
+              )}
               <div className="flex items-baseline gap-2">
                 {maskPrice ? (
                   <div className="flex items-baseline gap-2.5 flex-wrap">
@@ -377,8 +379,8 @@ const ProductDetail = () => {
               {comingSoon && (
                 <p className="text-xs text-muted-foreground pt-1">
                   {maskPrice
-                    ? "Pricing will be shared when stock goes live. Tap below to get notified on WhatsApp."
-                    : "Pre-order item. Tap below to get notified on WhatsApp when it goes live."}
+                    ? "Pricing will be shared when stock goes live. Tap Notify Me below for an email alert."
+                    : "Pre-order item. Tap Notify Me below for an email alert when it goes live."}
                 </p>
               )}
             </div>

@@ -405,11 +405,6 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
           <div className="mt-auto space-y-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex flex-col">
-              {comingSoon && (
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-400">
-                  {maskPrice ? "Drop Price" : "Est. Drop Price"}
-                </span>
-              )}
               <div className="flex items-baseline gap-1">
                 {maskPrice ? (
                   <span
