@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Eye, Users, Clock, CalendarDays, Smartphone, Chrome, MonitorSmartphone, Link2, FileText, Bell, Mail, MessageCircle, Package, Download } from "lucide-react";
+import { Loader2, Eye, Users, Clock, CalendarDays, Smartphone, Chrome, MonitorSmartphone, Link2, FileText, Mail, Package, Download } from "lucide-react";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid } from "recharts";
 import { format } from "date-fns";
@@ -253,28 +253,28 @@ export function AnalyticsDashboard() {
       <div className="space-y-4 pt-2 border-t border-border">
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <div className="flex items-center gap-2">
-            <Bell className="w-5 h-5 text-amber-400" />
-            <h2 className="text-lg font-bold">Coming Soon Notification Opt-Ins</h2>
+            <Mail className="w-5 h-5 text-amber-400" />
+            <h2 className="text-lg font-bold">Coming Soon Email Alerts</h2>
           </div>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            disabled={recentOptIns.length === 0}
+            disabled={recentOptIns.filter((r) => Boolean(r.buyer_email)).length === 0}
             onClick={() =>
               downloadCsv(
-                `yanks-tcg-opt-ins-${days}d.csv`,
-                ["Product", "Buyer Name", "Email", "Phone", "Channel", "Source", "Notified At", "Created At"],
-                recentOptIns.map((r) => [
-                  r.card_name,
-                  r.buyer_name ?? "",
-                  r.buyer_email ?? "",
-                  r.buyer_phone ?? "",
-                  r.channel ?? "email",
-                  r.source,
-                  r.notified_at ?? "",
-                  r.created_at,
-                ])
+                `yanks-tcg-email-alerts-${days}d.csv`,
+                ["Product", "Name", "Email", "Source", "Sent At", "Created At"],
+                recentOptIns
+                  .filter((r) => Boolean(r.buyer_email))
+                  .map((r) => [
+                    r.card_name,
+                    r.buyer_name ?? "",
+                    r.buyer_email ?? "",
+                    r.source,
+                    r.notified_at ?? "",
+                    r.created_at,
+                  ])
               )
             }
           >
@@ -283,22 +283,22 @@ export function AnalyticsDashboard() {
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatTile label="Total opt-ins" value={formatCompact(notifySummary?.total_opt_ins ?? 0)} icon={<Bell className="w-3.5 h-3.5 text-amber-400" />} />
-          <StatTile label="Unique trainers" value={formatCompact(notifySummary?.unique_users ?? 0)} icon={<Users className="w-3.5 h-3.5 text-amber-400" />} />
-          <StatTile label="Items requested" value={formatCompact(notifySummary?.unique_items ?? 0)} icon={<Package className="w-3.5 h-3.5 text-amber-400" />} />
-          <StatTile label="Opt-ins today" value={formatCompact(notifySummary?.opt_ins_today ?? 0)} icon={<CalendarDays className="w-3.5 h-3.5 text-amber-400" />} />
+          <StatTile label="Total alerts" value={formatCompact(notifySummary?.total_opt_ins ?? 0)} icon={<Mail className="w-3.5 h-3.5 text-amber-400" />} />
+          <StatTile label="Unique emails" value={formatCompact(notifySummary?.unique_users ?? 0)} icon={<Users className="w-3.5 h-3.5 text-amber-400" />} />
+          <StatTile label="Items tracked" value={formatCompact(notifySummary?.unique_items ?? 0)} icon={<Package className="w-3.5 h-3.5 text-amber-400" />} />
+          <StatTile label="Alerts today" value={formatCompact(notifySummary?.opt_ins_today ?? 0)} icon={<CalendarDays className="w-3.5 h-3.5 text-amber-400" />} />
         </div>
 
         <div className="grid lg:grid-cols-2 gap-4">
           <Card className="gradient-card-bg border-border">
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Bell className="w-4 h-4 text-amber-400" /> Opt-Ins by Product (Highest First)
+                <Mail className="w-4 h-4 text-amber-400" /> Email Alerts by Product (Highest First)
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
               {notifyByItem.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No email notification opt-ins yet.</p>
+                <p className="text-sm text-muted-foreground">No email alerts yet.</p>
               ) : (
                 (() => {
                   const maxOptIns = Math.max(...notifyByItem.map((i) => Number(i.total_opt_ins)), 1);
@@ -330,7 +330,7 @@ export function AnalyticsDashboard() {
                             <span className="text-right tabular-nums">
                               <span className="font-bold text-amber-300">{count}</span>
                               <span className="text-xs text-muted-foreground ml-1">
-                                opt-in{count === 1 ? "" : "s"} · {unique} unique
+                                alert{count === 1 ? "" : "s"} · {unique} unique
                               </span>
                             </span>
                             <Button
@@ -340,7 +340,7 @@ export function AnalyticsDashboard() {
                               className="h-7 px-2 text-xs border-amber-500/40 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
                               onClick={() => setBulkNotifyTarget({ cardId: item.card_id, cardName: item.card_name })}
                             >
-                              <Mail className="w-3 h-3 mr-1" /> Notify
+                              <Mail className="w-3 h-3 mr-1" /> Emails
                             </Button>
                           </div>
                         </div>
@@ -358,7 +358,7 @@ export function AnalyticsDashboard() {
           <Card className="gradient-card-bg border-border">
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
               <CardTitle className="flex items-center gap-2 text-base">
-                <Mail className="w-4 h-4 text-amber-400" /> Recent Opt-Ins
+                <Mail className="w-4 h-4 text-amber-400" /> Recent Email Subscribers
               </CardTitle>
               {selectedNotifyCardId && (
                 <button
@@ -372,58 +372,38 @@ export function AnalyticsDashboard() {
             </CardHeader>
             <CardContent>
               {(() => {
+                const emailRows = recentOptIns.filter((r) => Boolean(r.buyer_email));
                 const filtered = selectedNotifyCardId
-                  ? recentOptIns.filter((r) => r.card_id === selectedNotifyCardId)
-                  : recentOptIns;
+                  ? emailRows.filter((r) => r.card_id === selectedNotifyCardId)
+                  : emailRows;
                 if (filtered.length === 0) {
-                  return <p className="text-sm text-muted-foreground">No opt-ins recorded in this range yet.</p>;
+                  return <p className="text-sm text-muted-foreground">No email subscribers in this range yet.</p>;
                 }
                 return (
                   <ul className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                    {filtered.map((row) => {
-                      const waUrl = !row.buyer_email && row.buyer_phone
-                        ? buildWhatsAppLink(
-                            row.buyer_phone,
-                            `Hi${row.buyer_name ? ` ${row.buyer_name}` : ""}! Good news from ${SELLER_NAME}, ${row.card_name} is now available. Check it out on our store!`
-                          )
-                        : null;
-                      return (
-                        <li key={row.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/40 p-2.5 text-sm">
-                          <div className="min-w-0">
-                            <p className="font-semibold truncate">
-                              {row.buyer_name || "Anonymous Trainer"}
-                              {(row.buyer_email || row.buyer_phone) && (
-                                <span className="ml-1.5 text-xs font-normal text-muted-foreground">
-                                  {row.buyer_email || row.buyer_phone}
-                                </span>
-                              )}
-                            </p>
-                            <a
-                              href={`/item/${row.card_id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="text-xs text-primary hover:underline truncate block"
-                            >
-                              {row.card_name}
-                            </a>
-                            <p className="text-[11px] text-muted-foreground">
-                              {format(new Date(row.created_at), "MMM d, h:mm a")} · {row.buyer_email ? "Email" : "WhatsApp (legacy)"} · {row.source === "detail_page" ? "Detail page" : "Card"}{row.notified_at ? " · Notified" : ""}
-                            </p>
-                          </div>
-                          {waUrl && (
-                            <a
-                              href={waUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              aria-label={`Message ${row.buyer_name || row.buyer_phone} on WhatsApp`}
-                              className="shrink-0 inline-flex items-center gap-1 rounded-full border border-success/40 bg-success/10 px-2.5 py-1 text-xs font-semibold text-success hover:bg-success/20 transition"
-                            >
-                              <MessageCircle className="w-3.5 h-3.5" /> Ping
-                            </a>
-                          )}
-                        </li>
-                      );
-                    })}
+                    {filtered.map((row) => (
+                      <li key={row.id} className="flex items-center justify-between gap-2 rounded-lg border border-border bg-background/40 p-2.5 text-sm">
+                        <div className="min-w-0">
+                          <p className="font-semibold truncate">
+                            {row.buyer_name || "Trainer"}
+                            <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                              {row.buyer_email}
+                            </span>
+                          </p>
+                          <a
+                            href={`/item/${row.card_id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-xs text-primary hover:underline truncate block"
+                          >
+                            {row.card_name}
+                          </a>
+                          <p className="text-[11px] text-muted-foreground">
+                            {format(new Date(row.created_at), "MMM d, h:mm a")} · {row.source === "detail_page" ? "Detail page" : "Card"}{row.notified_at ? " · Sent" : " · Pending"}
+                          </p>
+                        </div>
+                      </li>
+                    ))}
                   </ul>
                 );
               })()}
@@ -440,7 +420,6 @@ export function AnalyticsDashboard() {
           }}
           cardId={bulkNotifyTarget.cardId}
           cardName={bulkNotifyTarget.cardName}
-          confirmMode={false}
         />
       )}
     </div>

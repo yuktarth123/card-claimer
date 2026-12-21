@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Camera, Upload, Search, Trash2, Plus, Minus, X, Loader2, Lock, Clock, Edit, Video, Wrench, Filter, ArrowDownWideNarrow, ArrowUpWideNarrow, CheckCircle2, Gift, Trophy, PackageCheck, LogOut, Copy, ExternalLink, Gavel, MessageCircle, IndianRupee } from "lucide-react";
+import { Camera, Upload, Search, Trash2, Plus, Minus, X, Loader2, Lock, Clock, Edit, Video, Wrench, Filter, ArrowDownWideNarrow, ArrowUpWideNarrow, CheckCircle2, Gift, Trophy, PackageCheck, LogOut, Copy, ExternalLink, Gavel, Mail, IndianRupee } from "lucide-react";
 import { CURRENCY, SELLER_NAME, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
 import { getCachedUsdToInrRate, refreshUsdToInrRate } from "@/lib/fxRate";
 import { ComboSelect } from "@/components/ComboSelect";
@@ -803,8 +803,8 @@ const Admin = () => {
   const handleOpenOptIns = async (card: DbCard) => {
     const { data, error } = await supabase.rpc("get_opt_ins_for_card", { _card_id: card.id });
     if (error) {
-      console.error("Error loading opt-ins:", error);
-      toast.error("Failed to load notification opt-ins.");
+      console.error("Error loading email alerts:", error);
+      toast.error("Failed to load email subscribers.");
       return;
     }
     setNotifyTarget({
@@ -821,6 +821,7 @@ const Admin = () => {
   };
 
   const performStatusFlip = async (card: DbCard, nextStatus: "in_stock" | "coming_soon") => {
+    const waitingCount = interestCountsByCard[card.id] ?? 0;
     const { error } = await supabase
       .from("cards")
       .update({ status: nextStatus })
@@ -830,34 +831,31 @@ const Admin = () => {
       toast.error("Failed to update availability status.");
       return false;
     }
-    toast.success(
-      nextStatus === "in_stock"
-        ? `${card.name} is now LIVE & purchasable!`
-        : `${card.name} moved to Coming Soon.`
-    );
+    if (nextStatus === "in_stock") {
+      toast.success(
+        waitingCount > 0
+          ? `${card.name} is now LIVE! Auto-email triggered for waiting subscribers.`
+          : `${card.name} is now LIVE & purchasable!`
+      );
+    } else {
+      toast.success(`${card.name} moved to Coming Soon.`);
+    }
     fetchCards();
     return true;
   };
 
   const handleFlipStatus = async (card: DbCard, nextStatus: "in_stock" | "coming_soon") => {
-    if (nextStatus === "in_stock") {
-      const { data, error } = await supabase.rpc("get_opt_ins_for_card", { _card_id: card.id });
-      const recipients = (data as OptInRecipient[] | null) ?? [];
-      const pending = recipients.filter((r) => !r.notified_at);
-      if (!error && pending.length > 0) {
-        setNotifyTarget({ card, confirmMode: true, recipients, goLiveOnConfirm: true });
-        return;
-      }
-    }
     await performStatusFlip(card, nextStatus);
   };
 
   const handleCardWentLiveFromEdit = async (card: DbCard) => {
-    const { data, error } = await supabase.rpc("get_opt_ins_for_card", { _card_id: card.id });
-    const recipients = (data as OptInRecipient[] | null) ?? [];
-    const pending = recipients.filter((r) => !r.notified_at);
-    if (!error && pending.length > 0) {
-      setNotifyTarget({ card, confirmMode: true, recipients, goLiveOnConfirm: false });
+    const waitingCount = interestCountsByCard[card.id] ?? 0;
+    if (waitingCount > 0) {
+      toast.info(
+        card.is_preorder
+          ? `Pre-Order auto-email triggered for ${card.name}.`
+          : `Live auto-email triggered for ${card.name}.`
+      );
     }
   };
 
@@ -1617,10 +1615,10 @@ const Admin = () => {
                             type="button"
                             onClick={() => handleOpenOptIns(c)}
                             className="inline-flex items-center gap-1 h-7 px-2 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 transition-colors"
-                            title="View email and legacy opt-ins waiting for this item"
+                            title="View email subscribers waiting for this item"
                           >
-                            <MessageCircle className="w-3 h-3" />
-                            {waitingCount} waiting
+                            <Mail className="w-3 h-3" />
+                            {waitingCount} emails
                           </button>
                         )}
                         {isComingSoon(c) && (
@@ -1711,16 +1709,8 @@ const Admin = () => {
           }}
           cardId={notifyTarget.card.id}
           cardName={notifyTarget.card.name}
-          cardPrice={notifyTarget.card.sale_price ?? notifyTarget.card.price}
-          confirmMode={notifyTarget.confirmMode}
+          mode={notifyTarget.card.is_preorder ? "pre_order" : "live"}
           initialRecipients={notifyTarget.recipients}
-          onConfirmGoLive={
-            notifyTarget.goLiveOnConfirm
-              ? async () => {
-                  await performStatusFlip(notifyTarget.card, "in_stock");
-                }
-              : undefined
-          }
         />
       )}
 

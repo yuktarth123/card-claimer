@@ -249,12 +249,19 @@ export function EditCardDialog({ card, open, onOpenChange, onSave, onWentLive }:
       console.error("Error updating listing:", error);
       toast.error("Failed to update listing details.");
     } else {
-      const flippedToLive = card.status === "coming_soon" && status === "in_stock";
-      toast.success("Listing updated successfully!");
+      const flippedToPreorder = !card.is_preorder && isPreorder;
+      const flippedToLive = card.status === "coming_soon" && status === "in_stock" && !isPreorder;
+      if (flippedToPreorder) {
+        toast.success("Pre-Order opened! Auto-email alert triggered for waiting subscribers.");
+      } else if (flippedToLive) {
+        toast.success("Listing is now LIVE! Auto-email alert triggered for waiting subscribers.");
+      } else {
+        toast.success("Listing updated successfully!");
+      }
       onSave();
       onOpenChange(false);
-      if (flippedToLive && onWentLive) {
-        onWentLive({ ...card, name: name.trim(), status: "in_stock", price: parsedPrice, sale_price: parsedSalePrice });
+      if ((flippedToLive || flippedToPreorder) && onWentLive) {
+        onWentLive({ ...card, name: name.trim(), status, is_preorder: isPreorder, price: parsedPrice, sale_price: parsedSalePrice });
       }
     }
     setIsSaving(false);

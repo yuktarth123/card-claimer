@@ -11,12 +11,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import { AlertCircle, Bell, CheckCircle2, Copy, Loader2, Mail, MessageCircle, Send, Users } from "lucide-react";
+import { AlertCircle, CheckCircle2, Copy, Loader2, Mail, Send } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { buildWhatsAppLink } from "@/lib/utils";
-import { formatInr } from "@/lib/inventory";
 import { SELLER_NAME } from "@/config";
 import { toast } from "sonner";
+
+export type EmailAlertMode = "live" | "pre_order";
 
 export interface OptInRecipient {
   id: string;
@@ -33,13 +33,23 @@ interface NotifyOptInsDialogProps {
   onOpenChange: (open: boolean) => void;
   cardId: string;
   cardName: string;
-  cardPrice?: number | string | null;
-  /** When true, asks admin to confirm sending notifications right after going live. */
-  confirmMode?: boolean;
-  /** If provided, called when admin confirms going live (with notify choice). */
-  onConfirmGoLive?: (shouldNotify: boolean) => Promise<void> | void;
-  /** Initial recipients if already fetched by caller. */
+  mode?: EmailAlertMode;
   initialRecipients?: OptInRecipient[];
+}
+
+function getDefaultEmailTemplate(mode: EmailAlertMode, cardId: string, cardName: string) {
+  const origin = typeof window !== "undefined" ? window.location.origin : "https://yanks-tcg.vercel.app";
+  const url = `${origin}/item/${cardId}`;
+  if (mode === "pre_order") {
+    return {
+      subject: `Pre-Order now open: ${cardName} on ${SELLER_NAME}`,
+      message: `Early access is here! Pre-Orders are now open for ${cardName} on ${SELLER_NAME}. Visit the link below to check the price, details, and reserve yours before slots fill up:\n${url}`,
+    };
+  }
+  return {
+    subject: `${cardName} is now live on ${SELLER_NAME}`,
+    message: `Good news! ${cardName} is now live on ${SELLER_NAME}. Limited stock is available, so visit the link below to check the price and grab yours before it sells out:\n${url}`,
+  };
 }
 
 export function NotifyOptInsDialog({
@@ -47,12 +57,10 @@ export function NotifyOptInsDialog({
   onOpenChange,
   cardId,
   cardName,
-  cardPrice,
-  confirmMode = false,
-  onConfirmGoLive,
+  mode = "live",
   initialRecipients,
 }: NotifyOptInsDialogProps) {
-  const [step, setStep] = useState<"confirm" | "send">(confirmMode ? "confirm" : "send");
+  const [selectedMode, setSelectedMode] = useState<EmailAlertMode>(mode);
   const [recipients, setRecipients] = useState<OptInRecipient[]>(initialRecipients ?? []);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -62,15 +70,11 @@ export function NotifyOptInsDialog({
 
   useEffect(() => {
     if (!open) return;
-    setStep(confirmMode ? "confirm" : "send");
+    setSelectedMode(mode);
     setEmailConfigError(null);
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://yanks-tcg.vercel.app";
-    const priceNum = Number(cardPrice);
-    const pricePart = cardPrice != null && Number.isFinite(priceNum) && priceNum > 0 ? ` at ${formatInr(priceNum)}` : "";
-    setSubjectTemplate(`${cardName} is now live on ${SELLER_NAME}!`);
-    setMessageTemplate(
-      `Good news from ${SELLER_NAME}! ${cardName} is now live${pricePart}. Grab yours before it sells out:\n${origin}/item/${cardId}`
-    );
+    const tpl = getDefaultEmailTemplate(mode, cardId, cardName);
+    setSubjectTemplate(tpl.subject);
+    setMessageTemplate(tpl.message);
 
     if (initialRecipients) {
       setRecipients(initialRecipients);
@@ -82,8 +86,8 @@ export function NotifyOptInsDialog({
     supabase.rpc("get_opt_ins_for_card", { _card_id: cardId }).then(({ data, error }) => {
       if (!mounted) return;
       if (error) {
-        console.error("Error loading opt-ins:", error);
-        toast.error(error.message || "Failed to load notification opt-ins.");
+        console.error("Error loading email alerts:", error);
+        toast.error(error.message || "Failed to load email subscribers.");
       } else {
         setRecipients((data as OptInRecipient[]) ?? []);
       }
@@ -92,20 +96,23 @@ export function NotifyOptInsDialog({
     return () => {
       mounted = false;
     };
-  }, [open, cardId, cardName, cardPrice, confirmMode, initialRecipients]);
+  }, [open, cardId, cardName, mode, initialRecipients]);
 
-  const pendingRecipients = useMemo(() => recipients.filter((r) => !r.notified_at), [recipients]);
+  const handleModeChange = (nextMode: EmailAlertMode) => {
+    setSelectedMode(nextMode);
+    const tpl = getDefaultEmailTemplate(nextMode, cardId, cardName);
+    setSubjectTemplate(tpl.subject);
+    setMessageTemplate(tpl.message);
+  };
+
+  const emailRecipients = useMemo(
+    () => recipients.filter((r) => Boolean(r.buyer_email)),
+    [recipients]
+  );
   const pendingEmailRecipients = useMemo(
-    () => pendingRecipients.filter((r) => Boolean(r.buyer_email)),
-    [pendingRecipients]
+    () => emailRecipients.filter((r) => !r.notified_at),
+    [emailRecipients]
   );
-  const pendingLegacyWaRecipients = useMemo(
-    () => pendingRecipients.filter((r) => !r.buyer_email && Boolean(r.buyer_phone)),
-    [pendingRecipients]
-  );
-
-  const buildMessageFor = (name: string | null) =>
-    messageTemplate.replace(/\{name\}/g, name?.trim() || "Trainer");
 
   const markNotified = async (ids: string[]) => {
     if (ids.length === 0) return;
@@ -115,7 +122,7 @@ export function NotifyOptInsDialog({
     });
     if (error) {
       console.error("Error marking notified:", error);
-      toast.error("Couldn't mark as notified");
+      toast.error("Couldn't mark as sent");
       return;
     }
     const nowIso = new Date().toISOString();
@@ -124,25 +131,13 @@ export function NotifyOptInsDialog({
     );
   };
 
-  const handleConfirm = async (shouldNotify: boolean) => {
-    if (onConfirmGoLive) {
-      setBusy(true);
-      await onConfirmGoLive(shouldNotify);
-      setBusy(false);
-    }
-    if (shouldNotify) {
-      setStep("send");
-    } else {
-      onOpenChange(false);
-    }
-  };
-
-  const sendAutoEmails = async (targetIds?: string[], includeAlreadyNotified = false) => {
+  const sendEmails = async (targetIds?: string[], includeAlreadyNotified = false) => {
     setBusy(true);
     setEmailConfigError(null);
     const { data, error } = await supabase.functions.invoke("notify-coming-soon-email", {
       body: {
         card_id: cardId,
+        mode: selectedMode,
         subject: subjectTemplate,
         message: messageTemplate,
         recipient_ids: targetIds,
@@ -152,7 +147,7 @@ export function NotifyOptInsDialog({
     setBusy(false);
 
     if (error) {
-      let msg = error.message || "Failed to send notification emails.";
+      let msg = error.message || "Failed to send emails.";
       try {
         const ctx = (error as { context?: Response }).context;
         if (ctx && typeof ctx.json === "function") {
@@ -169,7 +164,7 @@ export function NotifyOptInsDialog({
       return;
     }
 
-    const result = (data ?? {}) as { sent?: number; failed?: number; total?: number; errors?: string[] };
+    const result = (data ?? {}) as { sent?: number; failed?: number; errors?: string[] };
     const sent = result.sent ?? 0;
     const failed = result.failed ?? 0;
 
@@ -185,7 +180,7 @@ export function NotifyOptInsDialog({
         })
       );
       toast.success(
-        `Sent ${sent} email${sent === 1 ? "" : "s"}${failed > 0 ? ` (${failed} failed)` : ""}!`
+        `Sent ${sent} ${selectedMode === "pre_order" ? "Pre-Order" : "Live"} email${sent === 1 ? "" : "s"}${failed > 0 ? ` (${failed} failed)` : ""}!`
       );
     } else if (failed > 0) {
       toast.error(`All ${failed} email${failed === 1 ? "" : "s"} failed to send.`);
@@ -193,13 +188,6 @@ export function NotifyOptInsDialog({
     } else {
       toast.info("No pending email subscribers to notify.");
     }
-  };
-
-  const handleSendWhatsAppLegacy = (recipient: OptInRecipient) => {
-    if (!recipient.buyer_phone) return;
-    const url = buildWhatsAppLink(recipient.buyer_phone, `Hi ${recipient.buyer_name?.trim() || "Trainer"}! ${buildMessageFor(recipient.buyer_name)}`);
-    window.open(url, "_blank", "noopener,noreferrer");
-    markNotified([recipient.id]);
   };
 
   const handleCopyEmails = async () => {
@@ -217,12 +205,12 @@ export function NotifyOptInsDialog({
   };
 
   const handleMarkAllNotified = async () => {
-    const ids = pendingRecipients.map((r) => r.id);
+    const ids = pendingEmailRecipients.map((r) => r.id);
     if (ids.length === 0) return;
     setBusy(true);
     await markNotified(ids);
     setBusy(false);
-    toast.success(`Marked ${ids.length} subscriber${ids.length === 1 ? "" : "s"} as notified.`);
+    toast.success(`Marked ${ids.length} subscriber${ids.length === 1 ? "" : "s"} as sent.`);
   };
 
   return (
@@ -230,52 +218,45 @@ export function NotifyOptInsDialog({
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Bell className="w-5 h-5 text-amber-400" />
-            {step === "confirm" ? "Notify waiting buyers?" : "Send Back-in-Stock Emails"}
+            <Mail className="w-5 h-5 text-amber-400" />
+            Email Alerts
           </DialogTitle>
           <DialogDescription>
-            {step === "confirm"
-              ? `${pendingRecipients.length} buyer${pendingRecipients.length === 1 ? "" : "s"} asked to be notified when "${cardName}" goes live.`
-              : `Send an automated email to all pending email subscribers in one click.`}
+            Emails trigger automatically when <strong>{cardName}</strong> moves to Pre-Order or Live. Prices are never shown in emails.
           </DialogDescription>
         </DialogHeader>
 
         {loading ? (
           <div className="flex items-center justify-center py-8 text-muted-foreground">
-            <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading opt-in list...
-          </div>
-        ) : step === "confirm" ? (
-          <div className="space-y-4">
-            <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 flex items-center gap-3 text-sm">
-              <Users className="w-5 h-5 text-amber-400 shrink-0" />
-              <div>
-                <p className="font-semibold text-foreground">
-                  {pendingEmailRecipients.length} email · {pendingLegacyWaRecipients.length} legacy WhatsApp pending
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Review the subject and message next, then trigger automatic emails in one tap.
-                </p>
-              </div>
-            </div>
-            <DialogFooter className="flex-col sm:flex-row gap-2">
-              <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={busy}>
-                Cancel
-              </Button>
-              <Button variant="outline" onClick={() => handleConfirm(false)} disabled={busy}>
-                {onConfirmGoLive ? "Go Live Only" : "Skip"}
-              </Button>
-              <Button
-                onClick={() => handleConfirm(true)}
-                disabled={busy}
-                className="gradient-gold text-primary-foreground font-bold"
-              >
-                {busy ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Mail className="w-4 h-4 mr-1.5" />}
-                {onConfirmGoLive ? "Go Live & Notify" : "Review & Send Emails"}
-              </Button>
-            </DialogFooter>
+            <Loader2 className="w-5 h-5 animate-spin mr-2" /> Loading email list...
           </div>
         ) : (
           <div className="space-y-4">
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/30 p-1">
+              <button
+                type="button"
+                onClick={() => handleModeChange("live")}
+                className={`flex-1 rounded-md px-3 py-1.5 text-xs font-bold transition ${
+                  selectedMode === "live"
+                    ? "bg-amber-500 text-slate-950"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Now Live Template
+              </button>
+              <button
+                type="button"
+                onClick={() => handleModeChange("pre_order")}
+                className={`flex-1 rounded-md px-3 py-1.5 text-xs font-bold transition ${
+                  selectedMode === "pre_order"
+                    ? "bg-indigo-500 text-white"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                Pre-Order Template
+              </button>
+            </div>
+
             {emailConfigError && (
               <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-3 flex items-start gap-2.5 text-xs text-destructive">
                 <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -296,7 +277,7 @@ export function NotifyOptInsDialog({
 
             <div className="space-y-1.5">
               <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                Message body (uses <code className="normal-case text-foreground">{"{name}"}</code>)
+                Message body (no price, link included)
               </p>
               <Textarea
                 rows={4}
@@ -305,17 +286,15 @@ export function NotifyOptInsDialog({
               />
             </div>
 
-            {recipients.length === 0 ? (
+            {emailRecipients.length === 0 ? (
               <p className="text-sm text-muted-foreground text-center py-6">
-                No opted-in buyers for this item yet.
+                No email subscribers for this item yet.
               </p>
             ) : (
               <>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-muted-foreground">
-                    {pendingEmailRecipients.length} email pending
-                    {pendingLegacyWaRecipients.length > 0 ? ` · ${pendingLegacyWaRecipients.length} WhatsApp legacy` : ""}
-                    {` · ${recipients.length - pendingRecipients.length} notified`}
+                    {pendingEmailRecipients.length} pending · {emailRecipients.length - pendingEmailRecipients.length} sent
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {pendingEmailRecipients.length > 0 && (
@@ -323,11 +302,11 @@ export function NotifyOptInsDialog({
                         type="button"
                         size="sm"
                         className="h-8 text-xs font-bold gradient-gold text-primary-foreground"
-                        onClick={() => sendAutoEmails()}
+                        onClick={() => sendEmails()}
                         disabled={busy}
                       >
                         {busy ? <Loader2 className="w-3.5 h-3.5 mr-1 animate-spin" /> : <Send className="w-3.5 h-3.5 mr-1" />}
-                        Send {pendingEmailRecipients.length} Auto Email{pendingEmailRecipients.length === 1 ? "" : "s"}
+                        Send {pendingEmailRecipients.length} Email{pendingEmailRecipients.length === 1 ? "" : "s"}
                       </Button>
                     )}
                     <Button
@@ -346,17 +325,16 @@ export function NotifyOptInsDialog({
                       variant="secondary"
                       className="h-8 text-xs"
                       onClick={handleMarkAllNotified}
-                      disabled={busy || pendingRecipients.length === 0}
+                      disabled={busy || pendingEmailRecipients.length === 0}
                     >
-                      <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Mark all sent
+                      <CheckCircle2 className="w-3.5 h-3.5 mr-1" /> Mark sent
                     </Button>
                   </div>
                 </div>
 
                 <ul className="space-y-2 max-h-64 overflow-y-auto pr-1">
-                  {recipients.map((r) => {
+                  {emailRecipients.map((r) => {
                     const sent = Boolean(r.notified_at);
-                    const hasEmail = Boolean(r.buyer_email);
                     return (
                       <li
                         key={r.id}
@@ -365,12 +343,9 @@ export function NotifyOptInsDialog({
                         <div className="min-w-0">
                           <div className="font-semibold truncate flex items-center gap-1.5">
                             <span className="truncate">{r.buyer_name || "Trainer"}</span>
-                            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                              {hasEmail ? "Email" : "WhatsApp"}
-                            </Badge>
                             {sent ? (
                               <Badge className="px-1.5 py-0 text-[10px] bg-success/20 text-success border border-success/30">
-                                Notified
+                                Sent
                               </Badge>
                             ) : (
                               <Badge className="px-1.5 py-0 text-[10px] bg-amber-500/20 text-amber-300 border border-amber-500/30">
@@ -378,38 +353,19 @@ export function NotifyOptInsDialog({
                               </Badge>
                             )}
                           </div>
-                          <p className="text-xs text-muted-foreground truncate">
-                            {r.buyer_email || r.buyer_phone}
-                          </p>
+                          <p className="text-xs text-muted-foreground truncate">{r.buyer_email}</p>
                         </div>
-                        {hasEmail ? (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={sent ? "outline" : "default"}
-                            disabled={busy}
-                            onClick={() => sendAutoEmails([r.id], sent)}
-                            className="shrink-0 h-8 text-xs"
-                          >
-                            <Mail className="w-3.5 h-3.5 mr-1" />
-                            {sent ? "Resend" : "Send"}
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            size="sm"
-                            variant={sent ? "outline" : "default"}
-                            onClick={() => handleSendWhatsAppLegacy(r)}
-                            className={
-                              sent
-                                ? "shrink-0 h-8 text-xs"
-                                : "shrink-0 h-8 text-xs bg-success hover:bg-success/90 text-success-foreground font-semibold"
-                            }
-                          >
-                            <MessageCircle className="w-3.5 h-3.5 mr-1" />
-                            {sent ? "Ping again" : "Ping WA"}
-                          </Button>
-                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={sent ? "outline" : "default"}
+                          disabled={busy}
+                          onClick={() => sendEmails([r.id], sent)}
+                          className="shrink-0 h-8 text-xs"
+                        >
+                          <Mail className="w-3.5 h-3.5 mr-1" />
+                          {sent ? "Resend" : "Send"}
+                        </Button>
                       </li>
                     );
                   })}
