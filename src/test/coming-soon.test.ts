@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isComingSoon, shouldMaskPrice, isPurchasable, formatInr, buildNotifyWhatsAppLink } from "@/lib/inventory";
+import { isComingSoon, shouldMaskPrice, isPurchasable, formatInr, buildNotifyWhatsAppLink, isValidEmail } from "@/lib/inventory";
 
 describe("coming soon inventory helpers", () => {
   const comingSoonItem = {
@@ -66,5 +66,14 @@ describe("coming soon inventory helpers", () => {
     const url = buildNotifyWhatsAppLink({ ...comingSoonItem, is_preorder: true }, "Ash");
     const decoded = decodeURIComponent(url.split("?text=")[1]);
     expect(decoded).toContain("₹38,000");
+  });
+
+  it("validates email addresses for coming soon notifications", () => {
+    expect(isValidEmail("trainer@yankstcg.com")).toBe(true);
+    expect(isValidEmail("  Ash.Ketchum+tcg@gmail.com  ")).toBe(true);
+    expect(isValidEmail("")).toBe(false);
+    expect(isValidEmail("not-an-email")).toBe(false);
+    expect(isValidEmail("a@b")).toBe(false);
+    expect(isValidEmail("bad space@example.com")).toBe(false);
   });
 });

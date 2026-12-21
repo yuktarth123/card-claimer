@@ -12,7 +12,7 @@ import { toast } from "sonner";
 import {
   ChevronLeft,
   Clock,
-  MessageCircle,
+  Mail,
   Sparkles,
   Award,
   Share2,
@@ -30,7 +30,8 @@ import {
   SELLER_NAME,
 } from "@/config";
 import { CATEGORY_META } from "@/lib/categoryMeta";
-import { buildNotifyWhatsAppLink, formatInr, isComingSoon, shouldMaskPrice, recordNotifyOptIn } from "@/lib/inventory";
+import { formatInr, isComingSoon, shouldMaskPrice } from "@/lib/inventory";
+import { NotifyMeDialog } from "@/components/NotifyMeDialog";
 import { cn } from "@/lib/utils";
 
 type Card = Database["public"]["Tables"]["cards"]["Row"];
@@ -48,6 +49,7 @@ const ProductDetail = () => {
   const [activeMediaIndex, setActiveMediaIndex] = useState(0);
   const [claiming, setClaiming] = useState(false);
   const [interestedCount, setInterestedCount] = useState(0);
+  const [isNotifyOpen, setIsNotifyOpen] = useState(false);
 
   const refetchClaims = useCallback(async () => {
     if (!sessionId) return;
@@ -396,30 +398,12 @@ const ProductDetail = () => {
                 <Button
                   size="lg"
                   variant="outline"
-                  asChild
-                  className="w-full h-12 font-bold border-success/50 text-success hover:bg-success/15 hover:text-success"
+                  type="button"
+                  onClick={() => setIsNotifyOpen(true)}
+                  className="w-full h-12 font-bold border-amber-500/50 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
                 >
-                  <a
-                    href={buildNotifyWhatsAppLink(card, name)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => {
-                      recordNotifyOptIn(card.id, {
-                        buyerName: name,
-                        buyerPhone: phone,
-                        sessionId,
-                        source: "detail_page",
-                      });
-                      setTimeout(() => {
-                        supabase.rpc("get_coming_soon_interest_count", { _card_id: card.id }).then(({ data }) => {
-                          if (data != null) setInterestedCount(Number(data));
-                        });
-                      }, 800);
-                    }}
-                  >
-                    <MessageCircle className="w-5 h-5 mr-2 shrink-0" />
-                    Notify Me on WhatsApp
-                  </a>
+                  <Mail className="w-5 h-5 mr-2 shrink-0" />
+                  Notify Me by Email
                 </Button>
               </div>
             ) : !soldOut ? (
@@ -530,6 +514,21 @@ const ProductDetail = () => {
         isSaleLive={isSaleLive}
         onFinalized={refetchClaims}
       />
+      {comingSoon && (
+        <NotifyMeDialog
+          open={isNotifyOpen}
+          onOpenChange={setIsNotifyOpen}
+          cardId={card.id}
+          cardName={card.name}
+          cardImage={card.photo_url}
+          source="detail_page"
+          onSubscribed={() => {
+            supabase.rpc("get_coming_soon_interest_count", { _card_id: card.id }).then(({ data }) => {
+              if (data != null) setInterestedCount(Number(data));
+            });
+          }}
+        />
+      )}
     </div>
   );
 };

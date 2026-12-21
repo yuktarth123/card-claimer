@@ -804,7 +804,7 @@ const Admin = () => {
     const { data, error } = await supabase.rpc("get_opt_ins_for_card", { _card_id: card.id });
     if (error) {
       console.error("Error loading opt-ins:", error);
-      toast.error("Failed to load WhatsApp opt-ins.");
+      toast.error("Failed to load notification opt-ins.");
       return;
     }
     setNotifyTarget({
@@ -1617,7 +1617,7 @@ const Admin = () => {
                             type="button"
                             onClick={() => handleOpenOptIns(c)}
                             className="inline-flex items-center gap-1 h-7 px-2 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/40 hover:bg-amber-500/25 transition-colors"
-                            title="View WhatsApp opt-ins waiting for this item"
+                            title="View email and legacy opt-ins waiting for this item"
                           >
                             <MessageCircle className="w-3 h-3" />
                             {waitingCount} waiting

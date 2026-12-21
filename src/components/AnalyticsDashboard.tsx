@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Loader2, Eye, Users, Clock, CalendarDays, Smartphone, Chrome, MonitorSmartphone, Link2, FileText, Bell, MessageCircle, Package, Download } from "lucide-react";
+import { Loader2, Eye, Users, Clock, CalendarDays, Smartphone, Chrome, MonitorSmartphone, Link2, FileText, Bell, Mail, MessageCircle, Package, Download } from "lucide-react";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid } from "recharts";
 import { format } from "date-fns";
@@ -31,8 +31,11 @@ interface NotifyOptInRow {
   card_id: string;
   card_name: string;
   buyer_name: string | null;
+  buyer_email: string | null;
   buyer_phone: string | null;
+  channel: string;
   source: string;
+  notified_at: string | null;
   created_at: string;
 }
 
@@ -251,7 +254,7 @@ export function AnalyticsDashboard() {
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
           <div className="flex items-center gap-2">
             <Bell className="w-5 h-5 text-amber-400" />
-            <h2 className="text-lg font-bold">Coming Soon WhatsApp Opt-Ins</h2>
+            <h2 className="text-lg font-bold">Coming Soon Notification Opt-Ins</h2>
           </div>
           <Button
             type="button"
@@ -261,12 +264,15 @@ export function AnalyticsDashboard() {
             onClick={() =>
               downloadCsv(
                 `yanks-tcg-opt-ins-${days}d.csv`,
-                ["Product", "Buyer Name", "Phone", "Source", "Created At"],
+                ["Product", "Buyer Name", "Email", "Phone", "Channel", "Source", "Notified At", "Created At"],
                 recentOptIns.map((r) => [
                   r.card_name,
                   r.buyer_name ?? "",
+                  r.buyer_email ?? "",
                   r.buyer_phone ?? "",
+                  r.channel ?? "email",
                   r.source,
+                  r.notified_at ?? "",
                   r.created_at,
                 ])
               )
@@ -292,7 +298,7 @@ export function AnalyticsDashboard() {
             </CardHeader>
             <CardContent className="space-y-3">
               {notifyByItem.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No WhatsApp notification opt-ins yet.</p>
+                <p className="text-sm text-muted-foreground">No email notification opt-ins yet.</p>
               ) : (
                 (() => {
                   const maxOptIns = Math.max(...notifyByItem.map((i) => Number(i.total_opt_ins)), 1);
@@ -331,10 +337,10 @@ export function AnalyticsDashboard() {
                               type="button"
                               size="sm"
                               variant="outline"
-                              className="h-7 px-2 text-xs border-success/40 text-success hover:bg-success/15 hover:text-success"
+                              className="h-7 px-2 text-xs border-amber-500/40 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
                               onClick={() => setBulkNotifyTarget({ cardId: item.card_id, cardName: item.card_name })}
                             >
-                              <MessageCircle className="w-3 h-3 mr-1" /> Notify
+                              <Mail className="w-3 h-3 mr-1" /> Notify
                             </Button>
                           </div>
                         </div>
@@ -352,7 +358,7 @@ export function AnalyticsDashboard() {
           <Card className="gradient-card-bg border-border">
             <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
               <CardTitle className="flex items-center gap-2 text-base">
-                <MessageCircle className="w-4 h-4 text-success" /> Recent Opt-Ins
+                <Mail className="w-4 h-4 text-amber-400" /> Recent Opt-Ins
               </CardTitle>
               {selectedNotifyCardId && (
                 <button
@@ -375,7 +381,7 @@ export function AnalyticsDashboard() {
                 return (
                   <ul className="space-y-2 max-h-80 overflow-y-auto pr-1">
                     {filtered.map((row) => {
-                      const waUrl = row.buyer_phone
+                      const waUrl = !row.buyer_email && row.buyer_phone
                         ? buildWhatsAppLink(
                             row.buyer_phone,
                             `Hi${row.buyer_name ? ` ${row.buyer_name}` : ""}! Good news from ${SELLER_NAME}, ${row.card_name} is now available. Check it out on our store!`
@@ -386,8 +392,10 @@ export function AnalyticsDashboard() {
                           <div className="min-w-0">
                             <p className="font-semibold truncate">
                               {row.buyer_name || "Anonymous Trainer"}
-                              {row.buyer_phone && (
-                                <span className="ml-1.5 text-xs font-normal text-muted-foreground">{row.buyer_phone}</span>
+                              {(row.buyer_email || row.buyer_phone) && (
+                                <span className="ml-1.5 text-xs font-normal text-muted-foreground">
+                                  {row.buyer_email || row.buyer_phone}
+                                </span>
                               )}
                             </p>
                             <a
@@ -399,7 +407,7 @@ export function AnalyticsDashboard() {
                               {row.card_name}
                             </a>
                             <p className="text-[11px] text-muted-foreground">
-                              {format(new Date(row.created_at), "MMM d, h:mm a")} · {row.source === "detail_page" ? "Detail page" : "Card"}
+                              {format(new Date(row.created_at), "MMM d, h:mm a")} · {row.buyer_email ? "Email" : "WhatsApp (legacy)"} · {row.source === "detail_page" ? "Detail page" : "Card"}{row.notified_at ? " · Notified" : ""}
                             </p>
                           </div>
                           {waUrl && (

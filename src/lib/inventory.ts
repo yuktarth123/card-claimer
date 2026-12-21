@@ -37,6 +37,12 @@ export function formatInr(amount: number | string): string {
   return `${CURRENCY}${Math.round(num).toLocaleString("en-IN")}`;
 }
 
+export function isValidEmail(email: string): boolean {
+  const trimmed = email.trim();
+  if (trimmed.length < 5 || trimmed.length > 254) return false;
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(trimmed);
+}
+
 export function buildNotifyWhatsAppLink(
   card: InventoryLike & { is_preorder?: boolean | null },
   buyerName?: string
@@ -53,31 +59,53 @@ export function buildNotifyWhatsAppLink(
   return buildWhatsAppLink(SELLER_WHATSAPP, message);
 }
 
-/** Records a WhatsApp notify opt-in in Supabase without blocking navigation. */
-export function recordNotifyOptIn(
+export interface NotifyOptInResult {
+  ok: boolean;
+  alreadySubscribed?: boolean;
+  error?: string;
+}
+
+/** Records an email notify opt-in in Supabase for a Coming Soon item. */
+export async function recordNotifyOptIn(
   cardId: string,
-  options?: {
+  options: {
+    buyerEmail: string;
     buyerName?: string;
     buyerPhone?: string;
     sessionId?: string;
     source?: "card_tile" | "detail_page";
   }
-): void {
-  if (typeof window === "undefined") return;
-  const buyerName = options?.buyerName || localStorage.getItem("tcg_buyer_name") || null;
-  const buyerPhone = options?.buyerPhone || localStorage.getItem("tcg_buyer_phone") || null;
-  const sessionId = options?.sessionId || localStorage.getItem("tcg_buyer_session") || null;
-  const source = options?.source ?? "card_tile";
+): Promise<NotifyOptInResult> {
+  if (typeof window === "undefined") {
+    return { ok: false, error: "Unavailable outside browser." };
+  }
+  const buyerEmail = options.buyerEmail.trim().toLowerCase();
+  if (!isValidEmail(buyerEmail)) {
+    return { ok: false, error: "Please enter a valid email address." };
+  }
 
-  supabase
-    .rpc("record_notify_opt_in", {
-      _card_id: cardId,
-      _buyer_name: buyerName,
-      _buyer_phone: buyerPhone,
-      _session_id: sessionId,
-      _source: source,
-    })
-    .then(({ error }) => {
-      if (error) console.error("Error recording notify opt-in:", error);
-    });
+  const buyerName = options.buyerName?.trim() || localStorage.getItem("tcg_buyer_name") || null;
+  const buyerPhone = options.buyerPhone?.trim() || localStorage.getItem("tcg_buyer_phone") || null;
+  const sessionId = options.sessionId || localStorage.getItem("tcg_buyer_session") || null;
+  const source = options.source ?? "card_tile";
+
+  const { data, error } = await supabase.rpc("record_notify_opt_in", {
+    _card_id: cardId,
+    _buyer_email: buyerEmail,
+    _buyer_name: buyerName,
+    _buyer_phone: buyerPhone,
+    _session_id: sessionId,
+    _source: source,
+  });
+
+  if (error) {
+    console.error("Error recording notify opt-in:", error);
+    return { ok: false, error: error.message || "Couldn't save your email right now." };
+  }
+
+  const payload = (data ?? {}) as { ok?: boolean; already_subscribed?: boolean };
+  return {
+    ok: payload.ok !== false,
+    alreadySubscribed: Boolean(payload.already_subscribed),
+  };
 }

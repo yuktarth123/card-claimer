@@ -394,33 +394,39 @@ export type Database = {
       }
       coming_soon_notifications: {
         Row: {
+          buyer_email: string | null
           buyer_name: string | null
           buyer_phone: string | null
           buyer_session_id: string | null
           card_id: string
           card_name: string
+          channel: string
           created_at: string
           id: string
           notified_at: string | null
           source: string
         }
         Insert: {
+          buyer_email?: string | null
           buyer_name?: string | null
           buyer_phone?: string | null
           buyer_session_id?: string | null
           card_id: string
           card_name: string
+          channel?: string
           created_at?: string
           id?: string
           notified_at?: string | null
           source?: string
         }
         Update: {
+          buyer_email?: string | null
           buyer_name?: string | null
           buyer_phone?: string | null
           buyer_session_id?: string | null
           card_id?: string
           card_name?: string
+          channel?: string
           created_at?: string
           id?: string
           notified_at?: string | null
@@ -724,12 +730,13 @@ export type Database = {
       record_notify_opt_in: {
         Args: {
           _card_id: string
+          _buyer_email: string
           _buyer_name?: string | null
           _buyer_phone?: string | null
           _session_id?: string | null
           _source?: string
         }
-        Returns: undefined
+        Returns: { ok: boolean; already_subscribed: boolean }
       }
       get_notify_opt_in_summary: {
         Args: { _days?: number }
@@ -756,8 +763,11 @@ export type Database = {
           card_id: string
           card_name: string
           buyer_name: string | null
+          buyer_email: string | null
           buyer_phone: string | null
+          channel: string
           source: string
+          notified_at: string | null
           created_at: string
         }[]
       }
@@ -766,13 +776,15 @@ export type Database = {
         Returns: {
           id: string
           buyer_name: string | null
-          buyer_phone: string
+          buyer_email: string | null
+          buyer_phone: string | null
+          channel: string
           notified_at: string | null
           created_at: string
         }[]
       }
       mark_opt_ins_notified: {
-        Args: { _card_id: string; _buyer_phones: string[] }
+        Args: { _card_id: string; _ids: string[] }
         Returns: number
       }
       get_coming_soon_interest_counts: {

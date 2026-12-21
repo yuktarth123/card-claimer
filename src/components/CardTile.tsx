@@ -2,9 +2,10 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CLAIM_DURATION_MINUTES, ITEM_TYPES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, COMING_SOON_BADGE_LABEL, COMING_SOON_BUTTON_LABEL } from "@/config";
 import type { Database } from "@/integrations/supabase/types";
-import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2, Clock, MessageCircle, Users } from "lucide-react";
+import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2, Clock, Mail, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { isComingSoon, shouldMaskPrice, formatInr, buildNotifyWhatsAppLink, recordNotifyOptIn } from "@/lib/inventory";
+import { isComingSoon, shouldMaskPrice, formatInr } from "@/lib/inventory";
+import { NotifyMeDialog } from "./NotifyMeDialog";
 import ClaimCountdown from "./ClaimCountdown";
 import { addDays, addMinutes, format, isPast } from "date-fns";
 import React, { useState, useMemo, useRef, useEffect } from "react";
@@ -28,6 +29,8 @@ interface Props {
 function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim, disabled, isSaleLive }: Props) {
   const [pickQuantity, setPickQuantity] = useState(1);
   const [isCarouselOpen, setIsCarouselOpen] = useState(false);
+  const [isNotifyOpen, setIsNotifyOpen] = useState(false);
+  const [localSubscribedBump, setLocalSubscribedBump] = useState(0);
   const [initialMediaIndex, setInitialMediaIndex] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const imageContainerRef = useRef<HTMLDivElement>(null);
@@ -429,9 +432,9 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
                 )}
               </div>
             </div>
-            {comingSoon && interestedCount > 0 && (
+            {comingSoon && (interestedCount + localSubscribedBump) > 0 && (
               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-success/15 border border-success/30 text-[10px] font-bold text-success shrink-0">
-                <Users className="w-3 h-3" /> {interestedCount} waiting
+                <Users className="w-3 h-3" /> {interestedCount + localSubscribedBump} waiting
               </span>
             )}
           </div>
@@ -449,18 +452,12 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
               <Button
                 size="sm"
                 variant="outline"
-                asChild
-                className="w-full h-8 px-2 text-xs font-semibold border-success/40 text-success hover:bg-success/15 hover:text-success"
+                type="button"
+                onClick={() => setIsNotifyOpen(true)}
+                className="w-full h-8 px-2 text-xs font-semibold border-amber-500/40 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
               >
-                <a
-                  href={buildNotifyWhatsAppLink(card)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => recordNotifyOptIn(card.id, { source: "card_tile" })}
-                >
-                  <MessageCircle className="w-3.5 h-3.5 mr-1 shrink-0" />
-                  <span className="truncate">Notify Me on WhatsApp</span>
-                </a>
+                <Mail className="w-3.5 h-3.5 mr-1 shrink-0" />
+                <span className="truncate">Notify Me by Email</span>
               </Button>
             </div>
           ) : !soldOut && (
@@ -542,6 +539,19 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
           onOpenChange={setIsCarouselOpen}
           mediaUrls={allMediaUrls}
           initialIndex={initialMediaIndex}
+        />
+      )}
+      {comingSoon && (
+        <NotifyMeDialog
+          open={isNotifyOpen}
+          onOpenChange={setIsNotifyOpen}
+          cardId={card.id}
+          cardName={card.name}
+          cardImage={card.photo_url}
+          source="card_tile"
+          onSubscribed={(already) => {
+            if (!already) setLocalSubscribedBump((n) => n + 1);
+          }}
         />
       )}
     </>
