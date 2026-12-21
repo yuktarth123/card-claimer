@@ -17,7 +17,7 @@ import { Camera, X, Loader2, Video } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { prepareImageForUpload } from "@/lib/imagePrep";
 import { Database } from "@/integrations/supabase/types";
-import { CURRENCY, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
+import { CURRENCY, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_SHIPPING_TEXT, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
 import { AdditionalPhotosField } from "@/components/AdditionalPhotosField";
 import { prepareVideoForUpload, isPayloadTooLargeError } from "@/lib/videoUpload";
 
@@ -332,7 +332,7 @@ export function EditCardDialog({ card, open, onOpenChange, onSave, onWentLive }:
             <div className="col-span-3 flex items-center gap-2">
               <Switch id="preorder" checked={isPreorder} onCheckedChange={setIsPreorder} />
               <span className="text-xs text-muted-foreground">
-                Ships in {PREORDER_MIN_DAYS}-{PREORDER_MAX_DAYS} days
+                Ships in {PREORDER_SHIPPING_TEXT}
               </span>
             </div>
           </div>

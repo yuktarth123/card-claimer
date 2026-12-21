@@ -1,13 +1,13 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { CLAIM_DURATION_MINUTES, ITEM_TYPES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, COMING_SOON_BADGE_LABEL, COMING_SOON_BUTTON_LABEL } from "@/config";
+import { CLAIM_DURATION_MINUTES, ITEM_TYPES, PREORDER_SHIPPING_TEXT, COMING_SOON_BADGE_LABEL, COMING_SOON_BUTTON_LABEL } from "@/config";
 import type { Database } from "@/integrations/supabase/types";
 import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2, Clock, Mail, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isComingSoon, shouldMaskPrice, formatInr } from "@/lib/inventory";
 import { NotifyMeDialog } from "./NotifyMeDialog";
 import ClaimCountdown from "./ClaimCountdown";
-import { addDays, addMinutes, format, isPast } from "date-fns";
+import { addMinutes, isPast } from "date-fns";
 import React, { useState, useMemo, useRef, useEffect } from "react";
 import { Link } from "react-router-dom";
 import MediaCarouselDialog from "./MediaCarouselDialog";
@@ -163,14 +163,6 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
   }, [originalPrice, salePrice, isOnSale]);
 
   const maxPickable = Math.max(1, card.quantity_available);
-
-  const arrivalWindow = useMemo(() => {
-    if (!card.is_preorder) return null;
-    const published = new Date(card.created_at);
-    const start = addDays(published, PREORDER_MIN_DAYS);
-    const end = addDays(published, PREORDER_MAX_DAYS);
-    return `${format(start, "MMM d")} – ${format(end, "MMM d")}`;
-  }, [card.is_preorder, card.created_at]);
 
   const handleClaimClick = () => {
     if (comingSoon) return;
@@ -393,9 +385,9 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
                 {[card.card_set, card.card_number && `#${card.card_number}`, card.rarity, card.category].filter(Boolean).join(" • ")}
               </p>
             )}
-            {arrivalWindow && !comingSoon && (
+            {card.is_preorder && !comingSoon && (
               <p className="text-xs font-semibold text-secondary flex items-center gap-1 mt-0.5">
-                <Truck className="w-3 h-3" /> Arrives {arrivalWindow}
+                <Truck className="w-3 h-3" /> Ships in {PREORDER_SHIPPING_TEXT}
               </p>
             )}
             {isSlab && card.slab_description && (

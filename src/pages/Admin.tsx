@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Camera, Upload, Search, Trash2, Plus, Minus, X, Loader2, Lock, Clock, Edit, Video, Wrench, Filter, ArrowDownWideNarrow, ArrowUpWideNarrow, CheckCircle2, Gift, Trophy, PackageCheck, LogOut, Copy, ExternalLink, Gavel, Mail, IndianRupee } from "lucide-react";
-import { CURRENCY, SELLER_NAME, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
+import { CURRENCY, SELLER_NAME, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_SHIPPING_TEXT, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
 import { getCachedUsdToInrRate, refreshUsdToInrRate } from "@/lib/fxRate";
 import { ComboSelect } from "@/components/ComboSelect";
 import { SaleTimeManager } from "@/components/SaleTimeManager";
@@ -1299,7 +1299,7 @@ const Admin = () => {
                 <div className="min-w-0 pr-3">
                   <Label className="text-sm">Pre-Order</Label>
                   <p className="text-xs text-muted-foreground">
-                    Ships in {PREORDER_MIN_DAYS}-{PREORDER_MAX_DAYS} days from today instead of being in-hand.
+                    Ships in {PREORDER_SHIPPING_TEXT} instead of being in-hand.
                   </p>
                 </div>
                 <Switch checked={isPreorder} onCheckedChange={setIsPreorder} />

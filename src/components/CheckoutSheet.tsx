@@ -3,8 +3,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescri
 import { Button } from "@/components/ui/button";
 import { ShoppingBag, MessageCircle, X, AlertTriangle, Truck } from "lucide-react";
 import { Database } from "@/integrations/supabase/types";
-import { CURRENCY, SELLER_NAME, SELLER_WHATSAPP, CLAIM_DURATION_MINUTES, FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, PREORDER_MIN_DAYS, PREORDER_MAX_DAYS } from "@/config";
-import { addDays, addMinutes, format, isPast } from "date-fns";
+import { CURRENCY, SELLER_NAME, SELLER_WHATSAPP, CLAIM_DURATION_MINUTES, FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, PREORDER_SHIPPING_TEXT } from "@/config";
+import { addMinutes, isPast } from "date-fns";
 import { useMemo } from "react";
 import { cn } from "@/lib/utils";
 import ClaimCountdown from "./ClaimCountdown";
@@ -47,12 +47,6 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
   const shippingFee = subtotal > 0 && subtotal < FREE_SHIPPING_THRESHOLD ? SHIPPING_FEE : 0;
   const grandTotal = subtotal + shippingFee;
 
-  const arrivalWindowFor = (card: Card) => {
-    const start = addDays(new Date(card.created_at), PREORDER_MIN_DAYS);
-    const end = addDays(new Date(card.created_at), PREORDER_MAX_DAYS);
-    return `${format(start, "MMM d")} – ${format(end, "MMM d")}`;
-  };
-
   const hasPreorderItems = activeClaims.some((claim) => cardById[claim.card_id]?.is_preorder);
 
   const message = `Hi ${SELLER_NAME}! I'm ${buyerName}.\n\nI've claimed ${totalUnits} item${totalUnits === 1 ? "" : "s"}:\n${activeClaims
@@ -61,7 +55,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       if (!card) return `${i + 1}. (listing unavailable) x${claim.quantity}`;
       const imageUrl = card.photo_url;
       const lineTotal = claim.quantity * Number(claim.unit_price);
-      const preorderNote = card.is_preorder ? `\n   🚚 Pre-order — arrives around ${arrivalWindowFor(card)}` : '';
+      const preorderNote = card.is_preorder ? `\n   🚚 Pre-order — ships in ${PREORDER_SHIPPING_TEXT}` : '';
       return `${i + 1}. ${card.name}${card.card_set ? ` (${card.card_set})` : ""} x${claim.quantity} — ${CURRENCY}${lineTotal.toFixed(0)}${card.condition ? ` (${card.condition})` : ''}${preorderNote}${imageUrl ? `\n${imageUrl}` : ''}`;
     })
     .join("\n")}\n\nSubtotal: ${CURRENCY}${subtotal.toFixed(0)}\nShipping: ${shippingFee === 0 ? "FREE" : `${CURRENCY}${shippingFee}`}\nTotal: ${CURRENCY}${grandTotal.toFixed(0)}\n\n${shippingFee === 0 ? "Good news! Your order qualifies for FREE shipping!" : `Add ${CURRENCY}${FREE_SHIPPING_THRESHOLD - subtotal} more for FREE shipping!`}\n\nPlease share payment details. 🙏`;
@@ -184,7 +178,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
                     </p>
                     {card?.is_preorder && (
                       <p className="text-xs font-semibold text-secondary flex items-center gap-1">
-                        <Truck className="w-3 h-3" /> Pre-order · arrives {arrivalWindowFor(card)}
+                        <Truck className="w-3 h-3" /> Pre-order · ships in {PREORDER_SHIPPING_TEXT}
                       </p>
                     )}
                     <div className="flex items-center gap-2">
@@ -242,7 +236,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
           {hasPreorderItems && (
             <p className="text-sm text-secondary flex items-center gap-1 justify-center text-center">
               <Truck className="w-4 h-4 flex-shrink-0" />
-              Your cart includes pre-order item{activeClaims.filter((c) => cardById[c.card_id]?.is_preorder).length === 1 ? "" : "s"} — see arrival estimates above.
+              Your cart includes pre-order item{activeClaims.filter((c) => cardById[c.card_id]?.is_preorder).length === 1 ? "" : "s"} — ships in {PREORDER_SHIPPING_TEXT}.
             </p>
           )}
           {hasExpiredClaims && (

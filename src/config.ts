@@ -17,10 +17,9 @@ export const CLAIM_DURATION_MINUTES = 10; // Units must be purchased within this
 export const FREE_SHIPPING_THRESHOLD = 1500; // Order value above this gets free shipping
 export const SHIPPING_FEE = 150; // Charged when the order subtotal is below the free-shipping threshold
 
-// Pre-order items ship in this many days from their publish date (not from
-// order date) -- shown to buyers as an estimated arrival window.
-export const PREORDER_MIN_DAYS = 15;
-export const PREORDER_MAX_DAYS = 20;
+// Pre-order shipping window shown to buyers and admins.
+export const PREORDER_MAX_DAYS = 7;
+export const PREORDER_SHIPPING_TEXT = `${PREORDER_MAX_DAYS} days or sooner`;
 
 export const CARD_CONDITIONS = [
   "Near Mint",
