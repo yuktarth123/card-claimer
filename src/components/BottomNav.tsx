@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
-import { Store, Gavel, PackageOpen, Trophy, type LucideIcon } from "lucide-react";
+import { Store, Gavel, PackageOpen, Trophy, MapPin, type LucideIcon } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import AppLogo from "@/components/AppLogo";
 import { SELLER_NAME } from "@/config";
+import { useBuyer } from "@/hooks/useBuyer";
+import { AddressManagerDialog, type BuyerAddress } from "@/components/AddressManagerDialog";
 
 interface Tab {
   to: string;
@@ -70,6 +72,67 @@ const isTabActive = (tab: Tab, pathname: string) =>
     ? pathname === "/" || tab.match.some((m) => pathname.startsWith(m))
     : tab.match.some((m) => pathname.startsWith(m));
 
+/** Shared trigger + lazy address-book modal so trainers can save addresses before a drop goes live. */
+function AddressesButton({ variant }: { variant: "top" | "bottom" }) {
+  const { sessionId, name, phone } = useBuyer();
+  const [open, setOpen] = useState(false);
+  const [addresses, setAddresses] = useState<BuyerAddress[]>([]);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open || !sessionId) return;
+    let cancelled = false;
+    (supabase as any)
+      .rpc("list_buyer_addresses", { _session_id: sessionId })
+      .then(({ data }: { data: BuyerAddress[] | null }) => {
+        if (cancelled || !data) return;
+        setAddresses(data);
+        if (data.length > 0) {
+          const def = data.find((a) => a.is_default) ?? data[0];
+          setSelectedId((prev) => prev ?? def.id);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, sessionId]);
+
+  return (
+    <>
+      {variant === "top" ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="relative flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <MapPin className="h-4 w-4" strokeWidth={2} />
+          Addresses
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="relative flex h-full w-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <MapPin className="h-5 w-5" strokeWidth={2} />
+          Addresses
+        </button>
+      )}
+      <AddressManagerDialog
+        open={open}
+        onOpenChange={setOpen}
+        sessionId={sessionId}
+        defaultName={name}
+        defaultPhone={phone}
+        addresses={addresses}
+        selectedId={selectedId}
+        onSelect={(addr) => setSelectedId(addr.id)}
+        onChanged={setAddresses}
+      />
+    </>
+  );
+}
+
 /** Desktop/tablet-landscape top bar. Phones get <BottomNav /> instead. */
 export function TopNav() {
   const { pathname } = useLocation();
@@ -104,6 +167,7 @@ export function TopNav() {
               </NavLink>
             );
           })}
+          <AddressesButton variant="top" />
         </nav>
       </div>
     </header>
@@ -160,6 +224,9 @@ export function BottomNav() {
             </li>
           );
         })}
+        <li className="flex-1">
+          <AddressesButton variant="bottom" />
+        </li>
       </ul>
     </nav>
   );
