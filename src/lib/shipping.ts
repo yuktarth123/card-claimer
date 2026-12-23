@@ -32,15 +32,16 @@ export interface DelhiveryQuote {
 }
 
 // Chargeable weights match Yanks TCG's actual Gurez packaging (volumetric L×B×H cm / 5000):
-// - Bubble mailer (8×10"): 500g minimum
-// - Small box (7×5.25×4.25"): ~510g vol → 600g
-// - Medium/Large box (12×10×8"): ~3,150g vol
-// - Oversized box (15×11×9"): ~4,870g vol
+// - Bubble mailer (8×10"): 500g minimum — singles, promos, coins, dice, sleeves, 1–5 packs
+// - Small box (7×5.25×4.25"): ~510g vol → 600g — bundles, Gem 6, 151C slim box, high-class acrylic case, deck box, slabs, 6–20 packs
+// - Large box (12×10×8"): ~3,150g vol — JP/EN booster boxes, ETBs, Day Box, 3-pack blisters, Series 3, standard acrylic case, 21+ packs
+// - Oversized box (15×11×9"): ~4,870g vol — UPC, empty display case, Mega Feraligatr ex box, binders, Deluxe Pin, rolled playmat
 function itemPackagingTier(card: Card | undefined): "mailer" | "small" | "large" | "oversized" {
   if (!card) return "mailer";
   const name = (card.name ?? "").toLowerCase();
   const cat = (card.category ?? "").toLowerCase();
 
+  // Check oversized first (most specific)
   if (
     name.includes("ultra-premium") ||
     name.includes("upc") ||
@@ -56,6 +57,25 @@ function itemPackagingTier(card: Card | undefined): "mailer" | "small" | "large"
     return "oversized";
   }
 
+  // Check compact box exceptions BEFORE the broad "booster box" match
+  if (
+    card.item_type === "slab" ||
+    name.includes("slim booster") ||
+    name.includes("151 c") ||
+    name.includes("151c") ||
+    name.includes("high class") ||
+    name.includes("deck box") ||
+    name.includes("booster bundle") ||
+    name.includes("gem 6") ||
+    cat === "booster bundle" ||
+    cat === "sealed box" ||
+    cat === "graded slab" ||
+    cat === "deck box"
+  ) {
+    return "small";
+  }
+
+  // Standard JP 30-pack boxes (~5.6×5.5×1.7"), EN 36-pack boxes (~5.5×5.0×3.2"), ETBs, square boxes & blisters
   if (
     name.includes("etb") ||
     name.includes("elite trainer") ||
@@ -71,17 +91,6 @@ function itemPackagingTier(card: Card | undefined): "mailer" | "small" | "large"
     cat === "collection box"
   ) {
     return "large";
-  }
-
-  if (
-    card.item_type === "slab" ||
-    name.includes("booster bundle") ||
-    name.includes("gem 6") ||
-    cat === "booster bundle" ||
-    cat === "sealed box" ||
-    cat === "graded slab"
-  ) {
-    return "small";
   }
 
   return "mailer";
