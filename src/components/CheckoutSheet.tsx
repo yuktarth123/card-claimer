@@ -76,7 +76,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
         if (data.length > 0) {
           const def = data.find((a) => a.is_default) ?? data[0];
           setSelectedAddressId((prev) => prev ?? def.id);
-          setPincode((prev) => prev || def.pincode);
+          setPincode((prev) => (/^[1-9][0-9]{5}$/.test(prev) ? prev : def.pincode));
         }
       });
     return () => {
@@ -172,10 +172,27 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
     });
   }, [activeClaims]);
 
+  const canFinalize = !hasExpiredClaims && isValidPin && !quoteLoading;
+
   const handleFinalize = async (e?: React.MouseEvent) => {
     if (activeClaims.length === 0) {
       e?.preventDefault();
       toast.error("No purchasable items in your cart.");
+      return;
+    }
+    if (!isValidPin) {
+      e?.preventDefault();
+      toast.error("Please enter a valid 6-digit pincode to calculate shipping.");
+      document.getElementById("buyer-pincode")?.focus();
+      return;
+    }
+    if (hasExpiredClaims) {
+      e?.preventDefault();
+      toast.error("Some claims have expired. Please unclaim them.");
+      return;
+    }
+    if (quoteLoading) {
+      e?.preventDefault();
       return;
     }
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
@@ -321,7 +338,12 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-foreground flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-secondary" />
-                    Delivery Address
+                    {selectedAddress ? "Delivery Address" : (
+                      <>
+                        Pincode <span className="text-destructive">*</span>
+                        <span className="font-normal text-muted-foreground">(Address optional)</span>
+                      </>
+                    )}
                   </span>
                   <button
                     type="button"
@@ -346,11 +368,17 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
                     type="text"
                     inputMode="numeric"
                     maxLength={6}
-                    placeholder="Enter 6-digit pincode for shipping quote"
+                    required
+                    aria-required="true"
+                    aria-invalid={pincode.length > 0 && !isValidPin}
+                    placeholder="Enter 6-digit pincode (required)"
                     value={pincode}
                     onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                    className="h-9 text-sm tabular-nums"
+                    className={`h-9 text-sm tabular-nums ${pincode.length > 0 && !isValidPin ? "border-destructive focus-visible:ring-destructive" : ""}`}
                   />
+                )}
+                {!selectedAddress && pincode.length > 0 && !isValidPin && (
+                  <p className="text-[11px] text-destructive">Enter a valid 6-digit Indian pincode.</p>
                 )}
                 {quoteError && (
                   <p className="text-[11px] text-destructive">{quoteError}</p>
@@ -403,16 +431,40 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
             </p>
           )}
           {activeClaims.length > 0 && (
-            <Button
-              asChild
-              disabled={hasExpiredClaims}
-              className="w-full h-12 bg-success hover:bg-success/90 text-success-foreground font-bold text-base"
-            >
-              <a href={waLink} target="_blank" rel="noopener noreferrer" onClick={handleFinalize}>
-                <MessageCircle className="w-5 h-5 mr-2" />
-                Finalize via WhatsApp
-              </a>
-            </Button>
+            canFinalize ? (
+              <Button
+                asChild
+                className="w-full h-12 bg-success hover:bg-success/90 text-success-foreground font-bold text-base"
+              >
+                <a href={waLink} target="_blank" rel="noopener noreferrer" onClick={handleFinalize}>
+                  <MessageCircle className="w-5 h-5 mr-2" />
+                  Finalize via WhatsApp
+                </a>
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                disabled
+                className="w-full h-12 bg-success text-success-foreground font-bold text-base opacity-60"
+              >
+                {quoteLoading ? (
+                  <>
+                    <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+                    Calculating shipping...
+                  </>
+                ) : hasExpiredClaims ? (
+                  <>
+                    <AlertTriangle className="w-5 h-5 mr-2" />
+                    Remove Expired Claims
+                  </>
+                ) : (
+                  <>
+                    <MapPin className="w-5 h-5 mr-2" />
+                    Enter Pincode to Checkout
+                  </>
+                )}
+              </Button>
+            )
           )}
         </SheetFooter>
       </SheetContent>
