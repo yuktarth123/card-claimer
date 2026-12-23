@@ -14,8 +14,7 @@ export const WHATSAPP_GROUP_LINK =
 export const HOT_WHEELS_SITE_URL = "https://yanks-diecast.vercel.app";
 export const CURRENCY = "₹";
 export const CLAIM_DURATION_MINUTES = 10; // Units must be purchased within this time
-export const FREE_SHIPPING_THRESHOLD = 1500; // Order value above this gets free shipping
-export const SHIPPING_FEE = 150; // Charged when the order subtotal is below the free-shipping threshold
+export const ORIGIN_PINCODE = "248006"; // Delhivery One pickup location (Dehradun)
 
 // Pre-order shipping window shown to buyers and admins.
 export const PREORDER_MAX_DAYS = 7;

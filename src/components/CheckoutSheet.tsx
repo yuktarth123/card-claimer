@@ -1,17 +1,21 @@
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription, SheetFooter } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { ShoppingBag, MessageCircle, X, AlertTriangle, Truck } from "lucide-react";
+import { ShoppingBag, MessageCircle, X, AlertTriangle, Truck, Loader2, MapPin } from "lucide-react";
 import { Database } from "@/integrations/supabase/types";
-import { CURRENCY, SELLER_NAME, SELLER_WHATSAPP, CLAIM_DURATION_MINUTES, FREE_SHIPPING_THRESHOLD, SHIPPING_FEE, PREORDER_SHIPPING_TEXT } from "@/config";
+import { CURRENCY, SELLER_NAME, SELLER_WHATSAPP, CLAIM_DURATION_MINUTES, PREORDER_SHIPPING_TEXT } from "@/config";
 import { addMinutes, isPast } from "date-fns";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
 import ClaimCountdown from "./ClaimCountdown";
 import { supabase } from "@/integrations/supabase/client";
 import { useBuyer } from "@/hooks/useBuyer";
 import { isComingSoon } from "@/lib/inventory";
+import { estimateCartShipping, fetchDelhiveryQuote, type DelhiveryQuote, type ShippingMode } from "@/lib/shipping";
 import { toast } from "sonner";
+import { Input } from "@/components/ui/input";
+
+const PIN_STORAGE_KEY = "yanks_tcg_buyer_pincode";
 
 type Card = Database["public"]["Tables"]["cards"]["Row"];
 type Claim = Database["public"]["Tables"]["claims"]["Row"];
@@ -42,12 +46,76 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
     [myClaims, cardById]
   );
 
+  const [pincode, setPincode] = useState<string>(() => {
+    try {
+      return localStorage.getItem(PIN_STORAGE_KEY) || "";
+    } catch {
+      return "";
+    }
+  });
+  const [shippingMode, setShippingMode] = useState<ShippingMode>("S");
+  const [quote, setQuote] = useState<DelhiveryQuote | null>(null);
+  const [quoteLoading, setQuoteLoading] = useState(false);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
+
+  const isValidPin = /^[1-9][0-9]{5}$/.test(pincode);
+
   const totalUnits = activeClaims.reduce((s, c) => s + c.quantity, 0);
   const subtotal = activeClaims.reduce((s, c) => s + c.quantity * Number(c.unit_price), 0);
-  const shippingFee = subtotal > 0 && subtotal < FREE_SHIPPING_THRESHOLD ? SHIPPING_FEE : 0;
-  const grandTotal = subtotal + shippingFee;
+  const estimate = useMemo(() => estimateCartShipping(activeClaims, cardById), [activeClaims, cardById]);
+
+  useEffect(() => {
+    try {
+      if (pincode) localStorage.setItem(PIN_STORAGE_KEY, pincode);
+      else localStorage.removeItem(PIN_STORAGE_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }, [pincode]);
+
+  useEffect(() => {
+    if (activeClaims.length === 0 || !isValidPin) {
+      setQuote(null);
+      setQuoteError(null);
+      setQuoteLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setQuoteLoading(true);
+    setQuoteError(null);
+
+    const timer = window.setTimeout(async () => {
+      const { data, error } = await fetchDelhiveryQuote(pincode, estimate.weightGrams, shippingMode);
+      if (cancelled) return;
+      setQuoteLoading(false);
+      if (error || !data) {
+        setQuote(null);
+        setQuoteError(error || "Shipping unavailable for this pincode.");
+      } else {
+        setQuote(data);
+        setQuoteError(null);
+      }
+    }, 400);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [activeClaims.length, estimate.weightGrams, isValidPin, pincode, shippingMode]);
+
+  const shippingFee = quote !== null ? quote.shipping_fee + estimate.packingFee : null;
+  const grandTotal = shippingFee !== null ? subtotal + shippingFee : subtotal;
+  const modeLabel = shippingMode === "E" ? "Express" : "Surface";
 
   const hasPreorderItems = activeClaims.some((claim) => cardById[claim.card_id]?.is_preorder);
+
+  const shippingSummaryLine =
+    shippingFee !== null
+      ? `Shipping & Packing (Delhivery ${modeLabel}${pincode ? ` to ${pincode}` : ""}): ${CURRENCY}${shippingFee}`
+      : isValidPin
+      ? `Shipping & Packing (Delhivery ${modeLabel} to ${pincode}): To be confirmed`
+      : "Shipping & Packing: To be confirmed (enter pincode)";
 
   const message = `Hi ${SELLER_NAME}! I'm ${buyerName}.\n\nI've claimed ${totalUnits} item${totalUnits === 1 ? "" : "s"}:\n${activeClaims
     .map((claim, i) => {
@@ -58,7 +126,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       const preorderNote = card.is_preorder ? `\n   🚚 Pre-order — ships in ${PREORDER_SHIPPING_TEXT}` : '';
       return `${i + 1}. ${card.name}${card.card_set ? ` (${card.card_set})` : ""} x${claim.quantity} — ${CURRENCY}${lineTotal.toFixed(0)}${card.condition ? ` (${card.condition})` : ''}${preorderNote}${imageUrl ? `\n${imageUrl}` : ''}`;
     })
-    .join("\n")}\n\nSubtotal: ${CURRENCY}${subtotal.toFixed(0)}\nShipping: ${shippingFee === 0 ? "FREE" : `${CURRENCY}${shippingFee}`}\nTotal: ${CURRENCY}${grandTotal.toFixed(0)}\n\n${shippingFee === 0 ? "Good news! Your order qualifies for FREE shipping!" : `Add ${CURRENCY}${FREE_SHIPPING_THRESHOLD - subtotal} more for FREE shipping!`}\n\nPlease share payment details. 🙏`;
+    .join("\n")}\n\nSubtotal: ${CURRENCY}${subtotal.toFixed(0)}\n${shippingSummaryLine}\nTotal: ${CURRENCY}${grandTotal.toFixed(0)}${shippingFee === null ? " + shipping" : ""}\n\nPlease share payment details. 🙏`;
 
   const waLink = `https://wa.me/${SELLER_WHATSAPP}?text=${encodeURIComponent(message)}`;
 
@@ -149,7 +217,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
               </span>
               <span className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
                 <Truck className="inline-block w-3 h-3 text-secondary" />
-                Free shipping above {CURRENCY}{FREE_SHIPPING_THRESHOLD}, otherwise {CURRENCY}{SHIPPING_FEE} shipping.
+                Live Delhivery shipping calculated by pincode below.
               </span>
             </div>
           </SheetDescription>
@@ -204,34 +272,84 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
 
         <SheetFooter className="border-t border-border pt-4 flex-col gap-3 sm:flex-col">
           {activeClaims.length > 0 && (
-            <div className="w-full space-y-1.5">
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-muted-foreground">Subtotal</span>
-                <span className="font-display tabular-nums">{CURRENCY}{subtotal.toFixed(0)}</span>
+            <div className="w-full space-y-2.5">
+              <div className="space-y-1.5 rounded-lg border border-border bg-muted/30 p-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label htmlFor="buyer-pincode" className="text-xs font-semibold text-foreground flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-secondary" />
+                    Delivery Pincode
+                  </label>
+                  <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setShippingMode("S")}
+                      className={cn(
+                        "px-2 py-0.5 rounded transition-colors",
+                        shippingMode === "S" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      Surface
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShippingMode("E")}
+                      className={cn(
+                        "px-2 py-0.5 rounded transition-colors",
+                        shippingMode === "E" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      Express
+                    </button>
+                  </div>
+                </div>
+                <Input
+                  id="buyer-pincode"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="Enter 6-digit pincode"
+                  value={pincode}
+                  onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                  className="h-9 text-sm tabular-nums"
+                />
+                {quoteError && (
+                  <p className="text-[11px] text-destructive">{quoteError}</p>
+                )}
+                {quote && !quoteLoading && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Delhivery {modeLabel} ({estimate.boxLabel}{quote.zone ? ` · Zone ${quote.zone}` : ""}) incl. packing
+                  </p>
+                )}
               </div>
-              <div className="flex justify-between items-center text-sm">
-                <span className="text-muted-foreground">Shipping</span>
-                <span className={cn("font-display tabular-nums", shippingFee === 0 && "text-success")}>
-                  {shippingFee === 0 ? "FREE" : `${CURRENCY}${shippingFee}`}
-                </span>
-              </div>
-              <div className="flex justify-between items-center pt-1.5 border-t border-border">
-                <span className="font-semibold">Total</span>
-                <span className="font-display text-2xl font-bold text-primary tabular-nums">{CURRENCY}{grandTotal.toFixed(0)}</span>
+
+              <div className="space-y-1.5">
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">Subtotal</span>
+                  <span className="font-display tabular-nums">{CURRENCY}{subtotal.toFixed(0)}</span>
+                </div>
+                <div className="flex justify-between items-center text-sm">
+                  <span className="text-muted-foreground">Shipping &amp; Packing</span>
+                  <span className="font-display tabular-nums flex items-center gap-1.5">
+                    {quoteLoading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-muted-foreground" />
+                        <span className="text-xs text-muted-foreground">Calculating...</span>
+                      </>
+                    ) : shippingFee !== null ? (
+                      `${CURRENCY}${shippingFee}`
+                    ) : (
+                      <span className="text-xs text-muted-foreground">
+                        {isValidPin ? "TBD" : "Enter pincode"}
+                      </span>
+                    )}
+                  </span>
+                </div>
+                <div className="flex justify-between items-center pt-1.5 border-t border-border">
+                  <span className="font-semibold">Total{shippingFee === null ? " (excl. shipping)" : ""}</span>
+                  <span className="font-display text-2xl font-bold text-primary tabular-nums">{CURRENCY}{grandTotal.toFixed(0)}</span>
+                </div>
               </div>
             </div>
-          )}
-          {subtotal > 0 && subtotal < FREE_SHIPPING_THRESHOLD && (
-            <p className="text-sm text-muted-foreground flex items-center gap-1 justify-center">
-              <Truck className="w-4 h-4 text-secondary" />
-              Add {CURRENCY}{FREE_SHIPPING_THRESHOLD - subtotal} more to waive the {CURRENCY}{SHIPPING_FEE} shipping fee!
-            </p>
-          )}
-          {subtotal >= FREE_SHIPPING_THRESHOLD && (
-            <p className="text-sm text-success flex items-center gap-1 justify-center">
-              <Truck className="w-4 h-4" />
-              Your order qualifies for FREE shipping!
-            </p>
           )}
           {hasPreorderItems && (
             <p className="text-sm text-secondary flex items-center gap-1 justify-center text-center">
