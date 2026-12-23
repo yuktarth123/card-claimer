@@ -357,7 +357,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
                 )}
                 {quote && !quoteLoading && (
                   <p className="text-[11px] text-muted-foreground">
-                    Delhivery Surface ({estimate.boxLabel}{quote.zone ? ` · Zone ${quote.zone}` : ""})
+                    via Delhivery Surface
                   </p>
                 )}
               </div>
