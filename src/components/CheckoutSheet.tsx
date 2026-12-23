@@ -1,12 +1,11 @@
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger, SheetDescription, SheetFooter } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
-import { ShoppingBag, MessageCircle, X, AlertTriangle, Truck, Loader2, MapPin } from "lucide-react";
+import { ShoppingBag, MessageCircle, X, AlertTriangle, Truck, Loader2, MapPin, Plus } from "lucide-react";
 import { Database } from "@/integrations/supabase/types";
 import { CURRENCY, SELLER_NAME, SELLER_WHATSAPP, CLAIM_DURATION_MINUTES, PREORDER_SHIPPING_TEXT } from "@/config";
 import { addMinutes, isPast } from "date-fns";
 import { useEffect, useMemo, useState } from "react";
-import { cn } from "@/lib/utils";
 import ClaimCountdown from "./ClaimCountdown";
 import { supabase } from "@/integrations/supabase/client";
 import { useBuyer } from "@/hooks/useBuyer";
@@ -14,6 +13,7 @@ import { isComingSoon } from "@/lib/inventory";
 import { estimateCartShipping, fetchDelhiveryQuote, type DelhiveryQuote } from "@/lib/shipping";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
+import { AddressManagerDialog, type BuyerAddress } from "./AddressManagerDialog";
 
 const PIN_STORAGE_KEY = "yanks_tcg_buyer_pincode";
 
@@ -31,7 +31,7 @@ interface Props {
 
 export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLive = true, onFinalized }: Props) {
   const isMobile = useIsMobile();
-  const { sessionId } = useBuyer();
+  const { sessionId, phone: buyerPhone } = useBuyer();
 
   const cardById = useMemo(() => {
     const map: Record<string, Card> = {};
@@ -53,9 +53,41 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       return "";
     }
   });
+  const [addresses, setAddresses] = useState<BuyerAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [addressDialogOpen, setAddressDialogOpen] = useState(false);
   const [quote, setQuote] = useState<DelhiveryQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
+
+  const selectedAddress = useMemo(
+    () => addresses.find((a) => a.id === selectedAddressId) ?? null,
+    [addresses, selectedAddressId]
+  );
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let active = true;
+    (supabase as any)
+      .rpc("list_buyer_addresses", { _session_id: sessionId })
+      .then(({ data }: { data: BuyerAddress[] | null }) => {
+        if (!active || !data) return;
+        setAddresses(data);
+        if (data.length > 0) {
+          const def = data.find((a) => a.is_default) ?? data[0];
+          setSelectedAddressId((prev) => prev ?? def.id);
+          setPincode((prev) => prev || def.pincode);
+        }
+      });
+    return () => {
+      active = false;
+    };
+  }, [sessionId]);
+
+  const handleSelectAddress = (addr: BuyerAddress) => {
+    setSelectedAddressId(addr.id);
+    setPincode(addr.pincode);
+  };
 
   const isValidPin = /^[1-9][0-9]{5}$/.test(pincode);
 
@@ -115,6 +147,10 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       ? `Shipping (Delhivery to ${pincode}): To be confirmed`
       : "Shipping: To be confirmed (enter pincode)";
 
+  const addressWaBlock = selectedAddress
+    ? `\n\nDeliver to (${selectedAddress.label}):\n${selectedAddress.recipient_name} · ${selectedAddress.phone}\n${selectedAddress.address_line1}${selectedAddress.address_line2 ? `, ${selectedAddress.address_line2}` : ""}\n${selectedAddress.city}, ${selectedAddress.state} – ${selectedAddress.pincode}`
+    : "";
+
   const message = `Hi ${SELLER_NAME}! I'm ${buyerName}.\n\nI've claimed ${totalUnits} item${totalUnits === 1 ? "" : "s"}:\n${activeClaims
     .map((claim, i) => {
       const card = cardById[claim.card_id];
@@ -124,7 +160,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       const preorderNote = card.is_preorder ? `\n   🚚 Pre-order — ships in ${PREORDER_SHIPPING_TEXT}` : '';
       return `${i + 1}. ${card.name}${card.card_set ? ` (${card.card_set})` : ""} x${claim.quantity} — ${CURRENCY}${lineTotal.toFixed(0)}${card.condition ? ` (${card.condition})` : ''}${preorderNote}${imageUrl ? `\n${imageUrl}` : ''}`;
     })
-    .join("\n")}\n\nSubtotal: ${CURRENCY}${subtotal.toFixed(0)}\n${shippingSummaryLine}\nTotal: ${CURRENCY}${grandTotal.toFixed(0)}${shippingFee === null ? " + shipping" : ""}\n\nPlease share payment details. 🙏`;
+    .join("\n")}\n\nSubtotal: ${CURRENCY}${subtotal.toFixed(0)}\n${shippingSummaryLine}\nTotal: ${CURRENCY}${grandTotal.toFixed(0)}${shippingFee === null ? " + shipping" : ""}${addressWaBlock}\n\nPlease share payment details. 🙏`;
 
   const waLink = `https://wa.me/${SELLER_WHATSAPP}?text=${encodeURIComponent(message)}`;
 
@@ -146,12 +182,22 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       navigator.vibrate?.([15, 30, 15]);
     }
     await supabase.rpc("finalize_claims", { _session_id: sessionId });
+    if (selectedAddress) {
+      await (supabase as any).rpc("save_order_shipping", {
+        _session_id: sessionId,
+        _address_id: selectedAddress.id,
+        _box_label: estimate.boxLabel,
+        _weight_grams: estimate.weightGrams,
+        _shipping_fee: shippingFee,
+      });
+    }
     onFinalized?.();
   };
 
   if (!isSaleLive) return null;
 
   return (
+    <>
     <Sheet>
       <SheetTrigger asChild>
         <button
@@ -272,20 +318,40 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
           {activeClaims.length > 0 && (
             <div className="w-full space-y-2.5">
               <div className="space-y-1.5 rounded-lg border border-border bg-muted/30 p-2.5">
-                <label htmlFor="buyer-pincode" className="text-xs font-semibold text-foreground flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-secondary" />
-                  Delivery Pincode
-                </label>
-                <Input
-                  id="buyer-pincode"
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  placeholder="Enter 6-digit pincode"
-                  value={pincode}
-                  onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                  className="h-9 text-sm tabular-nums"
-                />
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-foreground flex items-center gap-1">
+                    <MapPin className="w-3.5 h-3.5 text-secondary" />
+                    Delivery Address
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAddressDialogOpen(true)}
+                    className="text-[11px] font-semibold text-primary hover:underline flex items-center gap-0.5"
+                  >
+                    {selectedAddress ? (addresses.length > 1 ? "Change / Add" : "Edit / Add") : (
+                      <>
+                        <Plus className="w-3 h-3" /> Add Address
+                      </>
+                    )}
+                  </button>
+                </div>
+                {selectedAddress ? (
+                  <p className="text-[11px] text-muted-foreground leading-snug">
+                    <span className="font-semibold text-foreground">{selectedAddress.label}:</span>{" "}
+                    {selectedAddress.recipient_name}, {selectedAddress.address_line1}, {selectedAddress.city} – {selectedAddress.pincode}
+                  </p>
+                ) : (
+                  <Input
+                    id="buyer-pincode"
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="Enter 6-digit pincode for shipping quote"
+                    value={pincode}
+                    onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    className="h-9 text-sm tabular-nums"
+                  />
+                )}
                 {quoteError && (
                   <p className="text-[11px] text-destructive">{quoteError}</p>
                 )}
@@ -351,5 +417,17 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
         </SheetFooter>
       </SheetContent>
     </Sheet>
+    <AddressManagerDialog
+      open={addressDialogOpen}
+      onOpenChange={setAddressDialogOpen}
+      sessionId={sessionId}
+      defaultName={buyerName}
+      defaultPhone={buyerPhone}
+      addresses={addresses}
+      selectedId={selectedAddressId}
+      onSelect={handleSelectAddress}
+      onChanged={setAddresses}
+    />
+    </>
   );
 }

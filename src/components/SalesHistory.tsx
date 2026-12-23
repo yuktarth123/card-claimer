@@ -6,7 +6,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { Receipt, Search, MessageCircle, PackageCheck, Gavel, Trash2, Loader2, AlertTriangle, Download } from "lucide-react";
+import { Receipt, Search, MessageCircle, PackageCheck, Gavel, Trash2, Loader2, AlertTriangle, Download, Truck, ExternalLink, MapPin } from "lucide-react";
+import { Label } from "@/components/ui/label";
 import { CURRENCY, SELLER_NAME } from "@/config";
 import { buildWhatsAppLink } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv";
@@ -56,8 +57,34 @@ function groupIntoOrders(transactions: Transaction[]): Order[] {
   );
 }
 
+interface OrderShipping {
+  order_id: string;
+  recipient_name: string;
+  phone: string;
+  address_line1: string;
+  address_line2: string | null;
+  city: string;
+  state: string;
+  pincode: string;
+  box_label: string | null;
+  weight_grams: number;
+  shipping_fee: number | null;
+  delhivery_awb: string | null;
+  delhivery_status: string | null;
+  delhivery_error: string | null;
+  shipped_at: string | null;
+}
+
+const BOX_PRESETS = [
+  { key: "mailer", label: "Bubble Mailer (8×10\")", weight: 500, l: 25, w: 20, h: 4 },
+  { key: "small", label: "Small Box (7×5.25×4.25\")", weight: 600, l: 18, w: 13, h: 11 },
+  { key: "large", label: "Large Box (12×10×8\")", weight: 3150, l: 31, w: 26, h: 20 },
+  { key: "oversized", label: "Oversized Box (15×11×9\")", weight: 4870, l: 38, w: 28, h: 23 },
+] as const;
+
 export function SalesHistory() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
+  const [shippingByOrder, setShippingByOrder] = useState<Record<string, OrderShipping>>({});
   const [sales, setSales] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
@@ -66,16 +93,106 @@ export function SalesHistory() {
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [lightbox, setLightbox] = useState<{ urls: string[]; index: number } | null>(null);
+  const [shipTarget, setShipTarget] = useState<Order | null>(null);
+  const [shipName, setShipName] = useState("");
+  const [shipPhone, setShipPhone] = useState("");
+  const [shipLine1, setShipLine1] = useState("");
+  const [shipLine2, setShipLine2] = useState("");
+  const [shipCity, setShipCity] = useState("");
+  const [shipState, setShipState] = useState("");
+  const [shipPin, setShipPin] = useState("");
+  const [shipBoxKey, setShipBoxKey] = useState<string>("small");
+  const [shipWeight, setShipWeight] = useState("600");
+  const [shippingBusy, setShippingBusy] = useState(false);
 
   const fetchTransactions = async () => {
-    const { data, error } = await supabase
-      .from("transactions")
-      .select("*")
-      .order("transaction_date", { ascending: false })
-      .limit(1000);
+    const [{ data, error }, { data: shipRows }] = await Promise.all([
+      supabase
+        .from("transactions")
+        .select("*")
+        .order("transaction_date", { ascending: false })
+        .limit(1000),
+      (supabase as any).from("order_shipping").select("*"),
+    ]);
     if (error) console.error("Error fetching sales history:", error);
     else if (data) setTransactions(data);
+    if (Array.isArray(shipRows)) {
+      const map: Record<string, OrderShipping> = {};
+      for (const r of shipRows as OrderShipping[]) map[r.order_id] = r;
+      setShippingByOrder(map);
+    }
     setLoading(false);
+  };
+
+  const openShipDialog = (o: Order) => {
+    const existing = shippingByOrder[o.order_id];
+    setShipTarget(o);
+    setShipName(existing?.recipient_name || o.buyer_name || "");
+    setShipPhone(existing?.phone || o.buyer_phone || "");
+    setShipLine1(existing?.address_line1 || "");
+    setShipLine2(existing?.address_line2 || "");
+    setShipCity(existing?.city || "");
+    setShipState(existing?.state || "");
+    setShipPin(existing?.pincode || "");
+    const wt = existing?.weight_grams ?? 600;
+    const preset = wt >= 4000 ? "oversized" : wt >= 2000 ? "large" : wt > 550 ? "small" : "mailer";
+    setShipBoxKey(preset);
+    setShipWeight(String(wt));
+  };
+
+  const handleCreateShipment = async () => {
+    if (!shipTarget) return;
+    const cleanPhone = shipPhone.replace(/\D/g, "").slice(-10);
+    const cleanPin = shipPin.replace(/\D/g, "").slice(0, 6);
+    if (!shipName.trim() || !shipLine1.trim() || !shipCity.trim() || !shipState.trim()) {
+      toast.error("Name, street address, city, and state are required.");
+      return;
+    }
+    if (cleanPhone.length !== 10 || !/^[1-9][0-9]{5}$/.test(cleanPin)) {
+      toast.error("Enter a valid 10-digit phone and 6-digit pincode.");
+      return;
+    }
+    const preset = BOX_PRESETS.find((b) => b.key === shipBoxKey) ?? BOX_PRESETS[1];
+    setShippingBusy(true);
+    const { data, error } = await supabase.functions.invoke<{ ok?: boolean; awb?: string; error?: string }>(
+      "create-delhivery-shipment",
+      {
+        body: {
+          order_id: shipTarget.order_id,
+          recipient_name: shipName.trim(),
+          phone: cleanPhone,
+          address_line1: shipLine1.trim(),
+          address_line2: shipLine2.trim() || "",
+          city: shipCity.trim(),
+          state: shipState.trim(),
+          pincode: cleanPin,
+          weight_grams: Math.max(100, Math.round(Number(shipWeight) || preset.weight)),
+          length_cm: preset.l,
+          width_cm: preset.w,
+          height_cm: preset.h,
+          total_amount: shipTarget.total,
+          quantity: shipTarget.items.reduce((s, i) => s + i.quantity, 0),
+          products_desc: shipTarget.items.map((i) => i.card_name).filter(Boolean).join(", "),
+        },
+      }
+    );
+    setShippingBusy(false);
+    if (error || !data?.ok || !data.awb) {
+      toast.error(data?.error || error?.message || "Delhivery shipment failed.");
+      fetchTransactions();
+      return;
+    }
+    toast.success(`Shipment created! AWB: ${data.awb}`);
+    setShipTarget(null);
+    fetchTransactions();
+  };
+
+  const trackingWaLinkFor = (o: Order, ship: OrderShipping) => {
+    const phone = ship.phone || o.buyer_phone;
+    if (!phone || !ship.delhivery_awb) return null;
+    const trackUrl = `https://www.delhivery.com/track-v2/package/${ship.delhivery_awb}`;
+    const msg = `Hi ${ship.recipient_name}! Your ${SELLER_NAME} order has been packed and booked with Delhivery.\n\nAWB: ${ship.delhivery_awb}\nTrack here: ${trackUrl}`;
+    return buildWhatsAppLink(phone, msg);
   };
 
   const fetchSales = async () => {
@@ -284,6 +401,15 @@ export function SalesHistory() {
                             <Gavel className="w-2.5 h-2.5" /> Auction
                           </span>
                         )}
+                        {shippingByOrder[o.order_id]?.delhivery_awb ? (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-success/20 text-success flex-shrink-0">
+                            <Truck className="w-2.5 h-2.5" /> AWB {shippingByOrder[o.order_id].delhivery_awb}
+                          </span>
+                        ) : shippingByOrder[o.order_id] ? (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-secondary/20 text-secondary flex-shrink-0">
+                            <MapPin className="w-2.5 h-2.5" /> Address
+                          </span>
+                        ) : null}
                       </p>
                       <p className="text-xs text-muted-foreground truncate">
                         {o.items.length} item{o.items.length === 1 ? "" : "s"} — {CURRENCY}{o.total.toFixed(0)}
@@ -369,6 +495,52 @@ export function SalesHistory() {
                 )}
               </div>
 
+              {(() => {
+                const ship = shippingByOrder[selectedOrder.order_id];
+                if (!ship) return null;
+                const trackUrl = ship.delhivery_awb
+                  ? `https://www.delhivery.com/track-v2/package/${ship.delhivery_awb}`
+                  : null;
+                const trackWa = trackUrl ? trackingWaLinkFor(selectedOrder, ship) : null;
+                return (
+                  <div className="rounded-lg border border-border p-3 bg-muted/30 space-y-1.5 text-xs">
+                    <p className="font-semibold text-foreground flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-secondary" />
+                      Shipping Address
+                    </p>
+                    <p className="text-muted-foreground leading-snug">
+                      {ship.recipient_name} · {ship.phone}<br />
+                      {ship.address_line1}{ship.address_line2 ? `, ${ship.address_line2}` : ""}<br />
+                      {ship.city}, {ship.state} – {ship.pincode}
+                    </p>
+                    {ship.delhivery_awb && trackUrl ? (
+                      <div className="pt-1.5 flex flex-wrap items-center gap-2">
+                        <a
+                          href={trackUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 font-bold text-success hover:underline"
+                        >
+                          <Truck className="w-3.5 h-3.5" /> AWB: {ship.delhivery_awb} <ExternalLink className="w-3 h-3" />
+                        </a>
+                        {trackWa && (
+                          <a
+                            href={trackWa}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
+                          >
+                            Send Tracking on WhatsApp
+                          </a>
+                        )}
+                      </div>
+                    ) : ship.delhivery_error ? (
+                      <p className="text-destructive pt-1">Last Delhivery error: {ship.delhivery_error}</p>
+                    ) : null}
+                  </div>
+                );
+              })()}
+
               <div className="space-y-2">
                 {selectedOrder.items.map((item) => (
                   <div key={item.id} className="flex items-center gap-3 p-2 rounded-lg border border-border">
@@ -405,7 +577,16 @@ export function SalesHistory() {
                     {CURRENCY}{selectedOrder.total.toFixed(0)}
                   </span>
                 </div>
-                <DialogFooter className="sm:justify-end">
+                <DialogFooter className="sm:justify-between gap-2">
+                  {!shippingByOrder[selectedOrder.order_id]?.delhivery_awb && (
+                    <Button
+                      type="button"
+                      className="w-full sm:w-auto gradient-gold text-primary-foreground font-bold"
+                      onClick={() => openShipDialog(selectedOrder)}
+                    >
+                      <Truck className="w-4 h-4 mr-1.5" /> Ship with Delhivery
+                    </Button>
+                  )}
                   <Button
                     type="button"
                     variant="destructive"
@@ -456,6 +637,90 @@ export function SalesHistory() {
                 <Button type="button" variant="destructive" onClick={handleConfirmCancelOrder} disabled={cancelling}>
                   {cancelling ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Trash2 className="w-4 h-4 mr-1.5" />}
                   Confirm Cancel & Restock
+                </Button>
+              </DialogFooter>
+            </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!shipTarget} onOpenChange={(open) => !open && !shippingBusy && setShipTarget(null)}>
+        <DialogContent className="sm:max-w-md max-h-[88vh] flex flex-col gap-0 p-0 overflow-hidden">
+          {shipTarget && (
+            <>
+              <DialogHeader className="p-5 pb-3 shrink-0">
+                <DialogTitle className="flex items-center gap-2">
+                  <Truck className="w-4 h-4 text-primary" /> Ship with Delhivery
+                </DialogTitle>
+                <DialogDescription>
+                  Creates a Prepaid Surface shipment from YANKS TCG B2C (248006) for {CURRENCY}{shipTarget.total.toFixed(0)}. Only book after payment is confirmed!
+                </DialogDescription>
+              </DialogHeader>
+              <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-2.5">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <Label className="text-xs">Recipient Name *</Label>
+                    <Input value={shipName} onChange={(e) => setShipName(e.target.value)} className="h-9" />
+                  </div>
+                  <div>
+                    <Label className="text-xs">Phone *</Label>
+                    <Input value={shipPhone} onChange={(e) => setShipPhone(e.target.value.replace(/\D/g, "").slice(0, 10))} inputMode="numeric" className="h-9" />
+                  </div>
+                </div>
+                <div>
+                  <Label className="text-xs">Street Address *</Label>
+                  <Input value={shipLine1} onChange={(e) => setShipLine1(e.target.value)} placeholder="House / Flat / Street" className="h-9" />
+                </div>
+                <div>
+                  <Label className="text-xs">Area / Landmark</Label>
+                  <Input value={shipLine2} onChange={(e) => setShipLine2(e.target.value)} className="h-9" />
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <Label className="text-xs">Pincode *</Label>
+                    <Input value={shipPin} onChange={(e) => setShipPin(e.target.value.replace(/\D/g, "").slice(0, 6))} inputMode="numeric" maxLength={6} className="h-9 tabular-nums" />
+                  </div>
+                  <div>
+                    <Label className="text-xs">City *</Label>
+                    <Input value={shipCity} onChange={(e) => setShipCity(e.target.value)} className="h-9" />
+                  </div>
+                  <div>
+                    <Label className="text-xs">State *</Label>
+                    <Input value={shipState} onChange={(e) => setShipState(e.target.value)} className="h-9" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <div>
+                    <Label className="text-xs">Box Size</Label>
+                    <Select
+                      value={shipBoxKey}
+                      onValueChange={(v) => {
+                        setShipBoxKey(v);
+                        const p = BOX_PRESETS.find((b) => b.key === v);
+                        if (p) setShipWeight(String(p.weight));
+                      }}
+                    >
+                      <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
+                      <SelectContent>
+                        {BOX_PRESETS.map((b) => (
+                          <SelectItem key={b.key} value={b.key}>{b.label}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <Label className="text-xs">Weight (grams)</Label>
+                    <Input type="number" inputMode="numeric" value={shipWeight} onChange={(e) => setShipWeight(e.target.value)} className="h-9 tabular-nums" />
+                  </div>
+                </div>
+              </div>
+              <DialogFooter className="shrink-0 border-t border-border p-4 bg-card gap-2">
+                <Button type="button" variant="outline" onClick={() => setShipTarget(null)} disabled={shippingBusy}>
+                  Cancel
+                </Button>
+                <Button type="button" onClick={handleCreateShipment} disabled={shippingBusy} className="gradient-gold text-primary-foreground font-bold">
+                  {shippingBusy ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Truck className="w-4 h-4 mr-1.5" />}
+                  Create AWB
                 </Button>
               </DialogFooter>
             </>
