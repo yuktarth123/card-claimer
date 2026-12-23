@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { Camera, Upload, Search, Trash2, Plus, Minus, X, Loader2, Lock, Clock, Edit, Video, Wrench, Filter, ArrowDownWideNarrow, ArrowUpWideNarrow, CheckCircle2, Gift, Trophy, PackageCheck, LogOut, Copy, ExternalLink, Gavel, Mail, IndianRupee } from "lucide-react";
-import { CURRENCY, SELLER_NAME, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_SHIPPING_TEXT, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
+import { CURRENCY, SELLER_NAME, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_SHIPPING_TEXT, GRADING_COMPANIES, VISUAL_TIERS, SHIPPING_TIERS } from "@/config";
 import { getCachedUsdToInrRate, refreshUsdToInrRate } from "@/lib/fxRate";
 import { ComboSelect } from "@/components/ComboSelect";
 import { SaleTimeManager } from "@/components/SaleTimeManager";
@@ -85,6 +85,8 @@ const Admin = () => {
   const [populationNote, setPopulationNote] = useState("");
   const [slabDescription, setSlabDescription] = useState("");
   const [visualTier, setVisualTier] = useState<string>("standard");
+  const [shippingTier, setShippingTier] = useState<string>("auto");
+  const [weightGrams, setWeightGrams] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(null);
@@ -496,6 +498,8 @@ const Admin = () => {
     setPopulationNote("");
     setSlabDescription("");
     setVisualTier("standard");
+    setShippingTier("auto");
+    setWeightGrams("");
     setPhotoFile(null);
     setPhotoPreview(null);
     setExistingPhotoUrl(null);
@@ -531,6 +535,8 @@ const Admin = () => {
     setPopulationNote(c.population_note ?? "");
     setSlabDescription(c.slab_description ?? "");
     setVisualTier(c.visual_tier ?? "standard");
+    setShippingTier(c.shipping_tier ?? "auto");
+    setWeightGrams(c.weight_grams != null ? String(c.weight_grams) : "");
     setPrice(String(c.price));
     setSalePrice(c.sale_price !== null ? String(c.sale_price) : "");
     setQuantity(String(c.quantity_total));
@@ -635,6 +641,8 @@ const Admin = () => {
       population_note: isSlab ? populationNote.trim() || null : null,
       slab_description: isSlab ? slabDescription.trim() || null : null,
       visual_tier: visualTier,
+      shipping_tier: shippingTier === "auto" ? null : shippingTier,
+      weight_grams: weightGrams.trim() && Number(weightGrams) > 0 ? Math.min(25000, Math.round(Number(weightGrams))) : null,
     });
     setPublishing(false);
     if (error) {
@@ -1322,6 +1330,25 @@ const Admin = () => {
                   </SelectContent>
                 </Select>
                 <p className="text-xs text-muted-foreground mt-1">Gold/Holo add an animated shimmer ring to the listing tile.</p>
+              </div>
+              <div>
+                <Label>Shipping Size (Delhivery)</Label>
+                <Select value={shippingTier} onValueChange={setShippingTier}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {SHIPPING_TIERS.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <Input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={25000}
+                  value={weightGrams}
+                  onChange={(e) => setWeightGrams(e.target.value)}
+                  placeholder="Optional weight override (grams)"
+                  className="mt-2"
+                />
               </div>
               {isSlab && (
                 <>

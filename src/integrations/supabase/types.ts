@@ -156,11 +156,13 @@ export type Database = {
           quantity_total: number
           rarity: string | null
           sale_price: number | null
+          shipping_tier: string | null
           slab_description: string | null
           status: string
           tcg_image_url: string | null
           video_url: string | null
           visual_tier: string
+          weight_grams: number | null
         }
         Insert: {
           card_number?: string | null
@@ -187,11 +189,13 @@ export type Database = {
           quantity_total?: number
           rarity?: string | null
           sale_price?: number | null
+          shipping_tier?: string | null
           slab_description?: string | null
           status?: string
           tcg_image_url?: string | null
           video_url?: string | null
           visual_tier?: string
+          weight_grams?: number | null
         }
         Update: {
           card_number?: string | null
@@ -218,11 +222,13 @@ export type Database = {
           quantity_total?: number
           rarity?: string | null
           sale_price?: number | null
+          shipping_tier?: string | null
           slab_description?: string | null
           status?: string
           tcg_image_url?: string | null
           video_url?: string | null
           visual_tier?: string
+          weight_grams?: number | null
         }
         Relationships: []
       }

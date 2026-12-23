@@ -71,6 +71,14 @@ export const VISUAL_TIERS = [
   { value: "low_pop", label: "Holo Shimmer" },
 ] as const;
 
+export const SHIPPING_TIERS = [
+  { value: "auto", label: "Auto-detect (by type/name)" },
+  { value: "mailer", label: "Bubble Mailer (8×10\", 500g)" },
+  { value: "small", label: "Small Box (7×5.25×4.25\", 600g)" },
+  { value: "large", label: "Large Box (12×10×8\", 3.15 kg)" },
+  { value: "oversized", label: "Oversized Box (15×11×9\", 4.87 kg)" },
+] as const;
+
 // SALE_START_TIME is now managed via the Admin UI and stored in Supabase.
 
 // Bidding / auctions. ₹100 is a hard floor enforced in the DB (place_bid,

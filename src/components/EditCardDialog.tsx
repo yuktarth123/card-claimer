@@ -17,7 +17,7 @@ import { Camera, X, Loader2, Video } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { prepareImageForUpload } from "@/lib/imagePrep";
 import { Database } from "@/integrations/supabase/types";
-import { CURRENCY, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_SHIPPING_TEXT, GRADING_COMPANIES, VISUAL_TIERS } from "@/config";
+import { CURRENCY, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_SHIPPING_TEXT, GRADING_COMPANIES, VISUAL_TIERS, SHIPPING_TIERS } from "@/config";
 import { AdditionalPhotosField } from "@/components/AdditionalPhotosField";
 import { prepareVideoForUpload, isPayloadTooLargeError } from "@/lib/videoUpload";
 
@@ -53,6 +53,8 @@ export function EditCardDialog({ card, open, onOpenChange, onSave, onWentLive }:
   const [populationNote, setPopulationNote] = useState("");
   const [slabDescription, setSlabDescription] = useState("");
   const [visualTier, setVisualTier] = useState<string>("standard");
+  const [shippingTier, setShippingTier] = useState<string>("auto");
+  const [weightGrams, setWeightGrams] = useState("");
   const [photoFile, setPhotoFile] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(null);
@@ -90,6 +92,8 @@ export function EditCardDialog({ card, open, onOpenChange, onSave, onWentLive }:
       setPopulationNote(card.population_note || "");
       setSlabDescription(card.slab_description || "");
       setVisualTier(card.visual_tier || "standard");
+      setShippingTier(card.shipping_tier || "auto");
+      setWeightGrams(card.weight_grams != null ? String(card.weight_grams) : "");
       setPhotoPreview(card.photo_url || null);
       setExistingPhotoUrl(card.photo_url || null);
       setExtraPhotoUrls(card.photo_urls ?? []);
@@ -242,6 +246,8 @@ export function EditCardDialog({ card, open, onOpenChange, onSave, onWentLive }:
         population_note: isSlab ? populationNote.trim() || null : null,
         slab_description: isSlab ? slabDescription.trim() || null : null,
         visual_tier: visualTier,
+        shipping_tier: shippingTier === "auto" ? null : shippingTier,
+        weight_grams: weightGrams.trim() && Number(weightGrams) > 0 ? Math.min(25000, Math.round(Number(weightGrams))) : null,
       })
       .eq("id", card.id);
 
@@ -404,6 +410,27 @@ export function EditCardDialog({ card, open, onOpenChange, onSave, onWentLive }:
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground mt-1">Gold/Holo add an animated shimmer ring to the listing tile.</p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-4 items-center gap-4">
+            <Label htmlFor="shipping-tier" className="text-right">Shipping Size</Label>
+            <div className="col-span-3 space-y-2">
+              <Select value={shippingTier} onValueChange={setShippingTier}>
+                <SelectTrigger id="shipping-tier"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {SHIPPING_TIERS.map((t) => <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={25000}
+                value={weightGrams}
+                onChange={(e) => setWeightGrams(e.target.value)}
+                placeholder="Optional unit weight override (grams)"
+              />
             </div>
           </div>
 

@@ -38,6 +38,13 @@ export interface DelhiveryQuote {
 // - Oversized box (15×11×9"): ~4,870g vol — UPC, empty display case, Mega Feraligatr ex box, binders, Deluxe Pin, rolled playmat
 function itemPackagingTier(card: Card | undefined): "mailer" | "small" | "large" | "oversized" {
   if (!card) return "mailer";
+
+  // Prefer explicit DB value set in /admin so new products never require a redeploy.
+  const explicit = card.shipping_tier;
+  if (explicit === "mailer" || explicit === "small" || explicit === "large" || explicit === "oversized") {
+    return explicit;
+  }
+
   const name = (card.name ?? "").toLowerCase();
   const cat = (card.category ?? "").toLowerCase();
 
@@ -115,22 +122,25 @@ export function estimateCartShipping(
     const qty = Math.max(1, claim.quantity);
     const tier = itemPackagingTier(card);
 
+    const customUnitWeight =
+      card?.weight_grams && card.weight_grams > 0 ? card.weight_grams : null;
+
     if (tier === "oversized") {
       hasOversized = true;
-      totalWeight += 1800 * qty;
+      totalWeight += (customUnitWeight ?? 1800) * qty;
     } else if (tier === "large") {
       hasLarge = true;
-      totalWeight += 950 * qty;
+      totalWeight += (customUnitWeight ?? 950) * qty;
     } else if (tier === "small") {
       hasSmall = true;
-      totalWeight += (card?.item_type === "slab" ? 250 : 400) * qty;
+      totalWeight += (customUnitWeight ?? (card?.item_type === "slab" ? 250 : 400)) * qty;
     } else {
       const cat = (card?.category ?? "").toLowerCase();
       if (cat === "booster pack" || (card?.name ?? "").toLowerCase().includes("booster pack")) {
         packUnits += qty;
-        totalWeight += 40 * qty;
+        totalWeight += (customUnitWeight ?? 40) * qty;
       } else {
-        totalWeight += 60 * qty;
+        totalWeight += (customUnitWeight ?? 60) * qty;
       }
     }
   }
