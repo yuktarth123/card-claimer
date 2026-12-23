@@ -11,7 +11,7 @@ import ClaimCountdown from "./ClaimCountdown";
 import { supabase } from "@/integrations/supabase/client";
 import { useBuyer } from "@/hooks/useBuyer";
 import { isComingSoon } from "@/lib/inventory";
-import { estimateCartShipping, fetchDelhiveryQuote, type DelhiveryQuote, type ShippingMode } from "@/lib/shipping";
+import { estimateCartShipping, fetchDelhiveryQuote, type DelhiveryQuote } from "@/lib/shipping";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 
@@ -53,7 +53,6 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       return "";
     }
   });
-  const [shippingMode, setShippingMode] = useState<ShippingMode>("S");
   const [quote, setQuote] = useState<DelhiveryQuote | null>(null);
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteError, setQuoteError] = useState<string | null>(null);
@@ -86,7 +85,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
     setQuoteError(null);
 
     const timer = window.setTimeout(async () => {
-      const { data, error } = await fetchDelhiveryQuote(pincode, estimate.weightGrams, shippingMode);
+      const { data, error } = await fetchDelhiveryQuote(pincode, estimate.weightGrams, "S");
       if (cancelled) return;
       setQuoteLoading(false);
       if (error || !data) {
@@ -102,20 +101,19 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [activeClaims.length, estimate.weightGrams, isValidPin, pincode, shippingMode]);
+  }, [activeClaims.length, estimate.weightGrams, isValidPin, pincode]);
 
   const shippingFee = quote !== null ? quote.shipping_fee + estimate.packingFee : null;
   const grandTotal = shippingFee !== null ? subtotal + shippingFee : subtotal;
-  const modeLabel = shippingMode === "E" ? "Express" : "Surface";
 
   const hasPreorderItems = activeClaims.some((claim) => cardById[claim.card_id]?.is_preorder);
 
   const shippingSummaryLine =
     shippingFee !== null
-      ? `Shipping & Packing (Delhivery ${modeLabel}${pincode ? ` to ${pincode}` : ""}): ${CURRENCY}${shippingFee}`
+      ? `Shipping (Delhivery${pincode ? ` to ${pincode}` : ""}): ${CURRENCY}${shippingFee}`
       : isValidPin
-      ? `Shipping & Packing (Delhivery ${modeLabel} to ${pincode}): To be confirmed`
-      : "Shipping & Packing: To be confirmed (enter pincode)";
+      ? `Shipping (Delhivery to ${pincode}): To be confirmed`
+      : "Shipping: To be confirmed (enter pincode)";
 
   const message = `Hi ${SELLER_NAME}! I'm ${buyerName}.\n\nI've claimed ${totalUnits} item${totalUnits === 1 ? "" : "s"}:\n${activeClaims
     .map((claim, i) => {
@@ -274,34 +272,10 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
           {activeClaims.length > 0 && (
             <div className="w-full space-y-2.5">
               <div className="space-y-1.5 rounded-lg border border-border bg-muted/30 p-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label htmlFor="buyer-pincode" className="text-xs font-semibold text-foreground flex items-center gap-1">
-                    <MapPin className="w-3.5 h-3.5 text-secondary" />
-                    Delivery Pincode
-                  </label>
-                  <div className="inline-flex rounded-md border border-border bg-background p-0.5 text-[11px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setShippingMode("S")}
-                      className={cn(
-                        "px-2 py-0.5 rounded transition-colors",
-                        shippingMode === "S" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      Surface
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShippingMode("E")}
-                      className={cn(
-                        "px-2 py-0.5 rounded transition-colors",
-                        shippingMode === "E" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"
-                      )}
-                    >
-                      Express
-                    </button>
-                  </div>
-                </div>
+                <label htmlFor="buyer-pincode" className="text-xs font-semibold text-foreground flex items-center gap-1">
+                  <MapPin className="w-3.5 h-3.5 text-secondary" />
+                  Delivery Pincode
+                </label>
                 <Input
                   id="buyer-pincode"
                   type="text"
@@ -317,7 +291,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
                 )}
                 {quote && !quoteLoading && (
                   <p className="text-[11px] text-muted-foreground">
-                    Delhivery {modeLabel} ({estimate.boxLabel}{quote.zone ? ` · Zone ${quote.zone}` : ""}) incl. packing
+                    Delhivery Surface ({estimate.boxLabel}{quote.zone ? ` · Zone ${quote.zone}` : ""})
                   </p>
                 )}
               </div>
@@ -328,7 +302,7 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
                   <span className="font-display tabular-nums">{CURRENCY}{subtotal.toFixed(0)}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
-                  <span className="text-muted-foreground">Shipping &amp; Packing</span>
+                  <span className="text-muted-foreground">Shipping</span>
                   <span className="font-display tabular-nums flex items-center gap-1.5">
                     {quoteLoading ? (
                       <>
