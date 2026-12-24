@@ -20,6 +20,22 @@ export const ORIGIN_PINCODE = "248006"; // Delhivery One pickup location (Dehrad
 export const PREORDER_MAX_DAYS = 7;
 export const PREORDER_SHIPPING_TEXT = `${PREORDER_MAX_DAYS} days or sooner`;
 
+// Pokémon 30th Celebration Night Edition UPC part-out pre-order items.
+export const NIGHT_UPC_PREORDER_IDS = new Set([
+  "89ae4c9c-204f-4bb3-a6d3-70570f187f07", // Regular Booster Pack
+  "fe71492b-6a1d-48ea-b7bd-75657a2856f8", // Classic Collection Booster Pack
+  "211cf5b1-98a1-473f-a260-67e42081c76a", // Promo Set
+  "15b87ef3-3227-479b-8b39-93972a4e4fba", // Playmat
+  "b5db8c0f-cf53-427e-9596-1b1300b9cb16", // Empty Display Case
+  "080bc317-b780-4519-abed-94a50126048c", // Card Sleeves
+  "9f7660b0-c417-457d-8065-c575d357e0af", // Metal Coin
+  "b0cfa725-5fbe-4fee-8447-31a4188b5bce", // Damage-Counter Dice Set
+  "e1fa4ca4-e614-4a81-8efa-781951d3f07a", // Deck Box
+]);
+
+export const NIGHT_UPC_PREORDER_NOTE =
+  "Pre-order item from the incoming Pokémon 30th Celebration Night Edition UPC shipment. Ships once inventory arrives. Full payment upfront — no holds or partial payments.";
+
 export const CARD_CONDITIONS = [
   "Near Mint",
   "Lightly Played",

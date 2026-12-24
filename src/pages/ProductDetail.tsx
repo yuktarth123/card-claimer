@@ -27,6 +27,9 @@ import {
   COMING_SOON_BADGE_LABEL,
   COMING_SOON_BUTTON_LABEL,
   ITEM_TYPES,
+  NIGHT_UPC_PREORDER_IDS,
+  NIGHT_UPC_PREORDER_NOTE,
+  PREORDER_SHIPPING_TEXT,
   SELLER_NAME,
 } from "@/config";
 import { CATEGORY_META } from "@/lib/categoryMeta";
@@ -383,6 +386,17 @@ const ProductDetail = () => {
                     : "Pre-order item. Tap Notify Me below for an email alert when it goes live."}
                 </p>
               )}
+              {!comingSoon && card.is_preorder && (
+                <div className="mt-2 rounded-lg border border-secondary/30 bg-secondary/10 p-2.5 text-xs text-foreground space-y-1">
+                  <p className="font-semibold text-secondary flex items-center gap-1.5">
+                    <Truck className="w-3.5 h-3.5 shrink-0" />
+                    Pre-Order · Ships in {PREORDER_SHIPPING_TEXT}
+                  </p>
+                  {NIGHT_UPC_PREORDER_IDS.has(card.id) && (
+                    <p className="text-muted-foreground leading-relaxed">{NIGHT_UPC_PREORDER_NOTE}</p>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Action area */}
@@ -434,7 +448,7 @@ const ProductDetail = () => {
                   className="flex-1 h-12 gradient-gold text-primary-foreground font-bold shadow-glow hover:opacity-90"
                 >
                   {claiming ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                  {isSaleLive ? (card.is_preorder ? "Order Now" : "Claim Now") : "Coming Soon"}
+                  {isSaleLive ? (card.is_preorder ? "Pre-Order Now" : "Claim Now") : "Coming Soon"}
                 </Button>
               </div>
             ) : (
@@ -496,8 +510,8 @@ const ProductDetail = () => {
                 <dt className="text-muted-foreground">{comingSoon ? "Incoming Qty" : "Available Qty"}</dt>
                 <dd className="font-medium text-right tabular-nums">{card.quantity_available}</dd>
                 <dt className="text-muted-foreground">Status</dt>
-                <dd className={cn("font-semibold text-right", comingSoon ? "text-amber-400" : soldOut ? "text-destructive" : "text-success")}>
-                  {comingSoon ? "Coming Soon" : soldOut ? "Out of Stock" : "In Stock"}
+                <dd className={cn("font-semibold text-right", comingSoon ? "text-amber-400" : soldOut ? "text-destructive" : card.is_preorder ? "text-secondary" : "text-success")}>
+                  {comingSoon ? "Coming Soon" : soldOut ? "Out of Stock" : card.is_preorder ? "Pre-Order" : "In Stock"}
                 </dd>
               </dl>
               {isSlab && card.slab_description && (

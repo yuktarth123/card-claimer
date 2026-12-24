@@ -482,7 +482,7 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
                     : cn("gradient-gold hover:opacity-90 shadow-glow", isInView && "animate-pulse-glow")
                 )}
               >
-                <span className="truncate">{isSaleLive ? (card.is_preorder ? "Order" : "Claim") : "Coming Soon"}</span>
+                <span className="truncate">{isSaleLive ? (card.is_preorder ? "Pre-Order Now" : "Claim") : "Coming Soon"}</span>
               </Button>
             </div>
           )}
