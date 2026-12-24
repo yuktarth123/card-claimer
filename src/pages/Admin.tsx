@@ -971,7 +971,7 @@ const Admin = () => {
             className="text-left rounded-xl border border-border bg-card/80 hover:border-primary/60 transition-colors p-3 flex items-center gap-3"
           >
             <div className={cn("w-9 h-9 rounded-lg flex items-center justify-center shrink-0", totalWaitingOptIns > 0 ? "bg-success/15 text-success" : "bg-muted text-muted-foreground")}>
-              <MessageCircle className="w-4 h-4" />
+              <Mail className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground font-semibold truncate">Waiting Opt-Ins</p>
