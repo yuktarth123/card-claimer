@@ -34,7 +34,7 @@ export const NIGHT_UPC_PREORDER_IDS = new Set([
 ]);
 
 export const NIGHT_UPC_PREORDER_NOTE =
-  "Pre-order item from the incoming Pokémon 30th Celebration Night Edition UPC shipment. Ships once inventory arrives. Full payment upfront — no holds or partial payments.";
+  "This is a pre-order item from our incoming Pokémon 30th Celebration Night Edition UPC shipment and will ship once inventory arrives. Full payment is required at checkout to confirm your reservation.";
 
 export const CARD_CONDITIONS = [
   "Near Mint",
