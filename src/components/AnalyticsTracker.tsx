@@ -1,6 +1,8 @@
 import { useEffect, useRef } from "react";
+import { useLocation } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { getDeviceInfo } from "@/lib/deviceInfo";
+import { isBotOrAdminPath, trackEvent } from "@/lib/analytics";
 
 const VISITOR_ID_KEY = "site_visitor_id"; // localStorage -- persists across sessions, identifies a returning browser
 const VISIT_ID_KEY = "site_visit_id"; // sessionStorage -- one per tab session, cleared on tab close
@@ -22,9 +24,19 @@ function getOrCreateVisitorId(): string {
 // than captured via a beforeunload/sendBeacon call, since those are flaky in
 // practice (backgrounded tabs, mobile Safari, etc. can skip them entirely).
 export function AnalyticsTracker() {
+  const { pathname } = useLocation();
   const visitIdRef = useRef<string | null>(sessionStorage.getItem(VISIT_ID_KEY));
+  const lastTrackedPathRef = useRef<string | null>(null);
 
   useEffect(() => {
+    if (isBotOrAdminPath(pathname)) return;
+    if (lastTrackedPathRef.current === pathname) return;
+    lastTrackedPathRef.current = pathname;
+    trackEvent("page_view", { path: pathname });
+  }, [pathname]);
+
+  useEffect(() => {
+    if (isBotOrAdminPath(window.location.pathname)) return;
     let cancelled = false;
 
     const logVisit = async () => {

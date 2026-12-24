@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import type { Database } from "@/integrations/supabase/types";
@@ -34,6 +34,7 @@ import {
 } from "@/config";
 import { CATEGORY_META } from "@/lib/categoryMeta";
 import { formatInr, isComingSoon, shouldMaskPrice } from "@/lib/inventory";
+import { trackEvent } from "@/lib/analytics";
 import { NotifyMeDialog } from "@/components/NotifyMeDialog";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +54,7 @@ const ProductDetail = () => {
   const [claiming, setClaiming] = useState(false);
   const [interestedCount, setInterestedCount] = useState(0);
   const [isNotifyOpen, setIsNotifyOpen] = useState(false);
+  const trackedItemViewRef = useRef<string | null>(null);
 
   const refetchClaims = useCallback(async () => {
     if (!sessionId) return;
@@ -69,6 +71,14 @@ const ProductDetail = () => {
     const { data, error } = await supabase.from("cards").select("*").eq("id", id).maybeSingle();
     if (error) console.error("Error fetching listing:", error);
     setCard(data ?? null);
+    if (data && trackedItemViewRef.current !== data.id) {
+      trackedItemViewRef.current = data.id;
+      trackEvent("item_view", {
+        cardId: data.id,
+        cardName: data.name,
+        metadata: { status: data.status, preorder: Boolean(data.is_preorder) },
+      });
+    }
     if (data?.status === "coming_soon") {
       const { data: countData } = await supabase.rpc("get_coming_soon_interest_count", { _card_id: data.id });
       setInterestedCount(Number(countData ?? 0));
@@ -128,6 +138,7 @@ const ProductDetail = () => {
 
   const handleShare = async () => {
     if (!card) return;
+    trackEvent("share_click", { cardId: card.id, cardName: card.name, metadata: { source: "detail_page" } });
     const url = `${window.location.origin}/item/${card.id}`;
     try {
       if (navigator.share) {
@@ -156,12 +167,18 @@ const ProductDetail = () => {
       return;
     }
     if (!name || soldOut) return;
+    const qty = Math.min(pickQuantity, card.quantity_available);
+    trackEvent("claim_click", {
+      cardId: card.id,
+      cardName: card.name,
+      metadata: { qty, preorder: Boolean(card.is_preorder), source: "detail_page" },
+    });
     setClaiming(true);
     const { error } = await supabase.rpc("claim_units", {
       _card_id: card.id,
       _buyer_name: name,
       _session_id: sessionId,
-      _quantity: Math.min(pickQuantity, card.quantity_available),
+      _quantity: qty,
       _buyer_phone: phone || null,
     });
     setClaiming(false);
@@ -415,7 +432,10 @@ const ProductDetail = () => {
                   size="lg"
                   variant="outline"
                   type="button"
-                  onClick={() => setIsNotifyOpen(true)}
+                  onClick={() => {
+                    trackEvent("notify_open", { cardId: card.id, cardName: card.name, metadata: { source: "detail_page" } });
+                    setIsNotifyOpen(true);
+                  }}
                   className="w-full h-12 font-bold border-amber-500/50 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
                 >
                   <Mail className="w-5 h-5 mr-2 shrink-0" />

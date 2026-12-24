@@ -5,6 +5,7 @@ import type { Database } from "@/integrations/supabase/types";
 import { Sparkles, Check, Minus, Plus, Truck, History, Images, Play, Award, Share2, Clock, Mail, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { isComingSoon, shouldMaskPrice, formatInr } from "@/lib/inventory";
+import { trackEvent } from "@/lib/analytics";
 import { NotifyMeDialog } from "./NotifyMeDialog";
 import ClaimCountdown from "./ClaimCountdown";
 import { addMinutes, isPast } from "date-fns";
@@ -62,6 +63,7 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
 
   const handleShare = async (e: React.MouseEvent) => {
     e.stopPropagation();
+    trackEvent("share_click", { cardId: card.id, cardName: card.name, metadata: { source: "card_tile" } });
     const url = `${window.location.origin}${window.location.pathname}?card=${card.id}`;
     const title = card.name;
     try {
@@ -168,6 +170,11 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
     if (comingSoon) return;
     const qty = Math.min(pickQuantity, card.quantity_available);
     if (qty <= 0) return;
+    trackEvent("claim_click", {
+      cardId: card.id,
+      cardName: card.name,
+      metadata: { qty, preorder: Boolean(card.is_preorder), price: displayPrice, source: "card_tile" },
+    });
     onClaim(card, qty);
     setPickQuantity(1);
   };
@@ -440,7 +447,10 @@ function CardTileImpl({ card, myClaims, interestedCount = 0, onClaim, onUnclaim,
                 size="sm"
                 variant="outline"
                 type="button"
-                onClick={() => setIsNotifyOpen(true)}
+                onClick={() => {
+                  trackEvent("notify_open", { cardId: card.id, cardName: card.name, metadata: { source: "card_tile" } });
+                  setIsNotifyOpen(true);
+                }}
                 className="w-full h-8 px-2 text-xs font-semibold border-amber-500/40 text-amber-300 hover:bg-amber-500/15 hover:text-amber-200"
               >
                 <Mail className="w-3.5 h-3.5 mr-1 shrink-0" />

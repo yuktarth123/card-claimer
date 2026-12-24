@@ -16,6 +16,7 @@ import { CATEGORY_META } from "@/lib/categoryMeta";
 import { cn } from "@/lib/utils";
 import { isComingSoon, shouldMaskPrice } from "@/lib/inventory";
 import { FilterBar } from "@/components/FilterBar";
+import { useTrackSearch } from "@/lib/analytics";
 
 type SortOrder = "none" | "price-asc" | "price-desc";
 const ALL = "__all__";
@@ -37,6 +38,7 @@ const Accessories = () => {
 
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState("");
+  useTrackSearch(search);
   const [categoryFilter, setCategoryFilter] = useState(ALL);
   const [conditionFilter, setConditionFilter] = useState(ALL);
   const [preorderOnly, setPreorderOnly] = useState(false);

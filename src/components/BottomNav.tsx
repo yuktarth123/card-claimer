@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import AppLogo from "@/components/AppLogo";
 import { SELLER_NAME } from "@/config";
 import { useBuyer } from "@/hooks/useBuyer";
+import { trackEvent } from "@/lib/analytics";
 import { AddressManagerDialog, type BuyerAddress } from "@/components/AddressManagerDialog";
 
 interface Tab {
@@ -102,7 +103,10 @@ function AddressesButton({ variant }: { variant: "top" | "bottom" }) {
       {variant === "top" ? (
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            trackEvent("address_open", { metadata: { variant: "top" } });
+            setOpen(true);
+          }}
           className="relative flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <MapPin className="h-4 w-4" strokeWidth={2} />
@@ -111,7 +115,10 @@ function AddressesButton({ variant }: { variant: "top" | "bottom" }) {
       ) : (
         <button
           type="button"
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            trackEvent("address_open", { metadata: { variant: "bottom" } });
+            setOpen(true);
+          }}
           className="relative flex h-full w-full min-h-[44px] flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-muted-foreground transition-colors hover:text-foreground"
         >
           <MapPin className="h-5 w-5" strokeWidth={2} />

@@ -11,6 +11,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useBuyer } from "@/hooks/useBuyer";
 import { isComingSoon } from "@/lib/inventory";
 import { estimateCartShipping, fetchDelhiveryQuote, type DelhiveryQuote } from "@/lib/shipping";
+import { trackEvent } from "@/lib/analytics";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
 import { AddressManagerDialog, type BuyerAddress } from "./AddressManagerDialog";
@@ -126,6 +127,13 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       } else {
         setQuote(data);
         setQuoteError(null);
+        trackEvent("pincode_quote", {
+          metadata: {
+            pincode,
+            shipping_fee: data.shipping_fee + estimate.packingFee,
+            weight_grams: estimate.weightGrams,
+          },
+        });
       }
     }, 400);
 
@@ -195,6 +203,15 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
       e?.preventDefault();
       return;
     }
+    trackEvent("checkout_click", {
+      metadata: {
+        items: totalUnits,
+        subtotal,
+        shipping_fee: shippingFee,
+        total: grandTotal,
+        pincode,
+      },
+    });
     if (typeof navigator !== "undefined" && "vibrate" in navigator) {
       navigator.vibrate?.([15, 30, 15]);
     }
@@ -215,7 +232,9 @@ export function CheckoutSheet({ myClaims, cards, buyerName, onUnclaim, isSaleLiv
 
   return (
     <>
-    <Sheet>
+    <Sheet onOpenChange={(open) => {
+      if (open) trackEvent("cart_open", { metadata: { items: totalUnits, subtotal } });
+    }}>
       <SheetTrigger asChild>
         <button
           disabled={activeClaims.length === 0}

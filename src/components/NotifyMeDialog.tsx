@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle2, Clock, Loader2, Mail } from "lucide-react";
 import { isValidEmail, recordNotifyOptIn } from "@/lib/inventory";
+import { trackEvent } from "@/lib/analytics";
 import { COMING_SOON_BADGE_LABEL } from "@/config";
 import { toast } from "sonner";
 
@@ -81,6 +82,9 @@ export function NotifyMeDialog({
       }
     }
 
+    if (!res.alreadySubscribed) {
+      trackEvent("notify_submit", { cardId, cardName, metadata: { source } });
+    }
     setSubmittedState(res.alreadySubscribed ? "already" : "new");
     onSubscribed?.(Boolean(res.alreadySubscribed));
     toast.success(
