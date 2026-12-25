@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Flame, Sparkles } from "lucide-react";
-import { formatDistanceToNowStrict } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { formatInr } from "@/lib/inventory";
 import { cn } from "@/lib/utils";
@@ -54,13 +53,6 @@ export function RecentlySoldSlider({ className }: { className?: string }) {
         )}
         <div className={cn(shouldScroll ? "sold-marquee-track gap-3 px-3" : "flex gap-3")}>
           {loopItems.map((item, idx) => {
-            const relTime = (() => {
-              try {
-                return formatDistanceToNowStrict(new Date(item.sold_at), { addSuffix: true });
-              } catch {
-                return "recently";
-              }
-            })();
             const cardInner = (
               <div className="flex items-center gap-2.5 w-[248px] sm:w-[264px] shrink-0 rounded-xl border border-border bg-card/90 p-2.5 hover:border-primary/40 transition-colors">
                 <div className="relative w-12 h-14 shrink-0 rounded-lg overflow-hidden bg-muted flex items-center justify-center">
@@ -86,10 +78,11 @@ export function RecentlySoldSlider({ className }: { className?: string }) {
                   <p className="text-xs font-black text-primary tabular-nums">
                     {formatInr(item.final_price)}
                   </p>
-                  <p className="text-[10px] text-muted-foreground truncate">
-                    {item.buyer_first_name ? `${item.buyer_first_name} · ` : ""}
-                    {relTime}
-                  </p>
+                  {item.buyer_first_name && (
+                    <p className="text-[10px] text-muted-foreground truncate">
+                      {item.buyer_first_name}
+                    </p>
+                  )}
                 </div>
               </div>
             );
