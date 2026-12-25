@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Flame, CheckCircle2, Sparkles } from "lucide-react";
+import { Flame, Sparkles } from "lucide-react";
 import { formatDistanceToNowStrict } from "date-fns";
 import { supabase } from "@/integrations/supabase/client";
 import { formatInr } from "@/lib/inventory";
@@ -40,15 +40,9 @@ export function RecentlySoldSlider({ className }: { className?: string }) {
 
   return (
     <section className={cn("space-y-3", className)} aria-label="Recently sold items">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Flame className="w-5 h-5 text-primary shrink-0" />
-          <h2 className="text-lg font-bold">Recently Sold</h2>
-        </div>
-        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-success/15 border border-success/30 text-[11px] font-semibold text-success">
-          <CheckCircle2 className="w-3 h-3 shrink-0" />
-          Verified orders
-        </span>
+      <div className="flex items-center gap-2">
+        <Flame className="w-5 h-5 text-primary shrink-0" />
+        <h2 className="text-lg font-bold">Recently Sold</h2>
       </div>
 
       <div className={cn("sold-marquee-wrapper relative overflow-hidden rounded-2xl border border-border/70 bg-card/40 py-3", !shouldScroll && "overflow-x-auto px-3")}>
