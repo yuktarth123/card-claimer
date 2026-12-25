@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { CURRENCY, SELLER_NAME } from "@/config";
 import { buildWhatsAppLink } from "@/lib/utils";
 import { downloadCsv } from "@/lib/csv";
+import { fetchDelhiveryQuote } from "@/lib/shipping";
 import { SafeThumb } from "@/components/SafeThumb";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -103,6 +104,11 @@ export function SalesHistory() {
   const [shipPin, setShipPin] = useState("");
   const [shipBoxKey, setShipBoxKey] = useState<string>("small");
   const [shipWeight, setShipWeight] = useState("600");
+  const [shipMode, setShipMode] = useState<"S" | "E">("S");
+  const [surfaceQuote, setSurfaceQuote] = useState<number | null>(null);
+  const [expressQuote, setExpressQuote] = useState<number | null>(null);
+  const [shipQuoteLoading, setShipQuoteLoading] = useState(false);
+  const [shipQuoteError, setShipQuoteError] = useState<string | null>(null);
   const [shippingBusy, setShippingBusy] = useState(false);
 
   const fetchTransactions = async () => {
@@ -138,6 +144,10 @@ export function SalesHistory() {
     const preset = wt >= 4000 ? "oversized" : wt >= 2000 ? "large" : wt > 550 ? "small" : "mailer";
     setShipBoxKey(preset);
     setShipWeight(String(wt));
+    setShipMode("S");
+    setSurfaceQuote(null);
+    setExpressQuote(null);
+    setShipQuoteError(null);
 
     // Pre-fill from buyer's saved address book if this order doesn't have shipping saved yet.
     const buyerSessionId = o.items.find((i) => i.buyer_session_id)?.buyer_session_id ?? null;
@@ -177,6 +187,7 @@ export function SalesHistory() {
     }
     const preset = BOX_PRESETS.find((b) => b.key === shipBoxKey) ?? BOX_PRESETS[1];
     setShippingBusy(true);
+    const selectedFee = shipMode === "E" ? expressQuote : surfaceQuote;
     const { data, error } = await supabase.functions.invoke<{ ok?: boolean; awb?: string; error?: string }>(
       "create-delhivery-shipment",
       {
@@ -193,6 +204,8 @@ export function SalesHistory() {
           length_cm: preset.l,
           width_cm: preset.w,
           height_cm: preset.h,
+          shipping_mode: shipMode,
+          shipping_fee: selectedFee,
           total_amount: shipTarget.total,
           quantity: shipTarget.items.reduce((s, i) => s + i.quantity, 0),
           products_desc: shipTarget.items.map((i) => i.card_name).filter(Boolean).join(", "),
@@ -287,6 +300,42 @@ export function SalesHistory() {
       supabase.removeChannel(channel);
     };
   }, []);
+
+  // Live Surface vs Express quote fetcher inside admin Ship with Delhivery modal.
+  useEffect(() => {
+    if (!shipTarget) return;
+    const cleanPin = shipPin.replace(/\D/g, "").slice(0, 6);
+    const wt = Math.max(100, Math.round(Number(shipWeight) || 500));
+    if (!/^[1-9][0-9]{5}$/.test(cleanPin)) {
+      setSurfaceQuote(null);
+      setExpressQuote(null);
+      setShipQuoteError(null);
+      setShipQuoteLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setShipQuoteLoading(true);
+    setShipQuoteError(null);
+    const timer = window.setTimeout(async () => {
+      const [sRes, eRes] = await Promise.all([
+        fetchDelhiveryQuote(cleanPin, wt, "S"),
+        fetchDelhiveryQuote(cleanPin, wt, "E"),
+      ]);
+      if (cancelled) return;
+      setSurfaceQuote(sRes.data?.shipping_fee ?? null);
+      setExpressQuote(eRes.data?.shipping_fee ?? null);
+      if (!sRes.data && !eRes.data) {
+        setShipQuoteError(sRes.error || eRes.error || "Could not fetch Delhivery rates.");
+      }
+      setShipQuoteLoading(false);
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [shipTarget, shipPin, shipWeight]);
 
   const saleNameById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -724,7 +773,7 @@ export function SalesHistory() {
                   <Truck className="w-4 h-4 text-primary" /> Ship with Delhivery
                 </DialogTitle>
                 <DialogDescription>
-                  Creates a Prepaid Surface shipment from YANKS TCG B2C (248006) for {CURRENCY}{shipTarget.total.toFixed(0)}. Only book after payment is confirmed!
+                  Creates a Prepaid {shipMode === "E" ? "Express (Air)" : "Surface"} shipment from YANKS TCG B2C (248006) for {CURRENCY}{shipTarget.total.toFixed(0)}. Only book after payment is confirmed!
                 </DialogDescription>
               </DialogHeader>
               <div className="flex-1 overflow-y-auto px-5 pb-4 space-y-2.5">
@@ -784,6 +833,58 @@ export function SalesHistory() {
                     <Input type="number" inputMode="numeric" value={shipWeight} onChange={(e) => setShipWeight(e.target.value)} className="h-9 tabular-nums" />
                   </div>
                 </div>
+                <div className="space-y-1.5 pt-1">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs">Delivery Speed (Delhivery Rate)</Label>
+                    {shipQuoteLoading && (
+                      <span className="text-[11px] text-muted-foreground flex items-center gap-1">
+                        <Loader2 className="w-3 h-3 animate-spin" /> Checking rates…
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShipMode("S")}
+                      className={`rounded-lg border p-2.5 text-left transition ${
+                        shipMode === "S"
+                          ? "border-primary bg-primary/10 ring-1 ring-primary"
+                          : "border-border bg-background/40 hover:border-primary/40"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold">Surface</span>
+                        <span className="text-sm font-black text-primary tabular-nums">
+                          {surfaceQuote !== null ? `${CURRENCY}${surfaceQuote}` : shipQuoteLoading ? "…" : "—"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">Standard road</p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShipMode("E")}
+                      className={`rounded-lg border p-2.5 text-left transition ${
+                        shipMode === "E"
+                          ? "border-primary bg-primary/10 ring-1 ring-primary"
+                          : "border-border bg-background/40 hover:border-primary/40"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-xs font-bold">Express</span>
+                        <span className="text-sm font-black text-primary tabular-nums">
+                          {expressQuote !== null ? `${CURRENCY}${expressQuote}` : shipQuoteLoading ? "…" : "—"}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">Faster air</p>
+                    </button>
+                  </div>
+                  {shipQuoteError && (
+                    <p className="text-[11px] text-destructive">{shipQuoteError}</p>
+                  )}
+                  <p className="text-[10px] text-muted-foreground">
+                    Live Delhivery wallet rate (excl. packing cost).
+                  </p>
+                </div>
               </div>
               <DialogFooter className="shrink-0 border-t border-border p-4 bg-card gap-2">
                 <Button type="button" variant="outline" onClick={() => setShipTarget(null)} disabled={shippingBusy}>
@@ -791,7 +892,10 @@ export function SalesHistory() {
                 </Button>
                 <Button type="button" onClick={handleCreateShipment} disabled={shippingBusy} className="gradient-gold text-primary-foreground font-bold">
                   {shippingBusy ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Truck className="w-4 h-4 mr-1.5" />}
-                  Create AWB
+                  Create AWB · {shipMode === "E" ? "Express" : "Surface"}
+                  {(shipMode === "E" ? expressQuote : surfaceQuote) !== null
+                    ? ` (${CURRENCY}${shipMode === "E" ? expressQuote : surfaceQuote})`
+                    : ""}
                 </Button>
               </DialogFooter>
             </>

@@ -72,6 +72,9 @@ Deno.serve(async (req: Request) => {
   const boxL = Number(b.length_cm ?? 25);
   const boxW = Number(b.width_cm ?? 20);
   const boxH = Number(b.height_cm ?? 5);
+  const modeCode = String(b.shipping_mode ?? "S").toUpperCase() === "E" ? "E" : "S";
+  const delhiveryMode = modeCode === "E" ? "Express" : "Surface";
+  const shippingFee = typeof b.shipping_fee === "number" && Number.isFinite(b.shipping_fee) ? b.shipping_fee : null;
 
   if (!/^[0-9a-f-]{36}$/i.test(orderId)) return json({ error: "Valid order_id is required." }, 400);
   if (!name || !add1 || !city || !state) return json({ error: "Name, address, city, and state are required." }, 400);
@@ -99,7 +102,7 @@ Deno.serve(async (req: Request) => {
         shipment_length: String(boxL),
         shipment_width: String(boxW),
         shipment_height: String(boxH),
-        shipping_mode: "Surface",
+        shipping_mode: delhiveryMode,
         seller_name: "Yanks TCG",
       },
     ],
@@ -154,6 +157,7 @@ Deno.serve(async (req: Request) => {
       state,
       pincode: pin,
       weight_grams: weight,
+      shipping_fee: shippingFee,
       delhivery_awb: ok ? awb : null,
       delhivery_status: ok ? "Manifested" : "Failed",
       delhivery_error: errMsg,
@@ -168,6 +172,7 @@ Deno.serve(async (req: Request) => {
   return json({
     ok: true,
     awb,
+    shipping_mode: delhiveryMode,
     status: "Manifested",
     tracking_url: `https://www.delhivery.com/track-v2/package/${encodeURIComponent(awb)}`,
   });
