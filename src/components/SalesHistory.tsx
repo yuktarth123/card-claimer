@@ -138,6 +138,29 @@ export function SalesHistory() {
     const preset = wt >= 4000 ? "oversized" : wt >= 2000 ? "large" : wt > 550 ? "small" : "mailer";
     setShipBoxKey(preset);
     setShipWeight(String(wt));
+
+    // Pre-fill from buyer's saved address book if this order doesn't have shipping saved yet.
+    const buyerSessionId = o.items.find((i) => i.buyer_session_id)?.buyer_session_id ?? null;
+    if (!existing?.address_line1 && buyerSessionId) {
+      (supabase as any)
+        .from("buyer_addresses")
+        .select("*")
+        .eq("buyer_session_id", buyerSessionId)
+        .order("is_default", { ascending: false })
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .then(({ data }: { data: any[] | null }) => {
+          const saved = data?.[0];
+          if (!saved) return;
+          setShipName((prev) => prev || saved.recipient_name || "");
+          setShipPhone((prev) => prev || saved.phone || "");
+          setShipLine1((prev) => prev || saved.address_line1 || "");
+          setShipLine2((prev) => prev || saved.address_line2 || "");
+          setShipCity((prev) => prev || saved.city || "");
+          setShipState((prev) => prev || saved.state || "");
+          setShipPin((prev) => prev || saved.pincode || "");
+        });
+    }
   };
 
   const handleCreateShipment = async () => {
@@ -182,7 +205,55 @@ export function SalesHistory() {
       fetchTransactions();
       return;
     }
-    toast.success(`Shipment created! AWB: ${data.awb}`);
+
+    // Bind manually entered address back to the buyer's saved address book (best-effort).
+    let savedToProfile = false;
+    const buyerSessionId = shipTarget.items.find((i) => i.buyer_session_id)?.buyer_session_id ?? null;
+    if (buyerSessionId) {
+      try {
+        await (supabase as any)
+          .from("order_shipping")
+          .update({ buyer_session_id: buyerSessionId })
+          .eq("order_id", shipTarget.order_id)
+          .is("buyer_session_id", null);
+
+        const { data: existingAddrs } = await (supabase as any)
+          .from("buyer_addresses")
+          .select("id, address_line1, pincode")
+          .eq("buyer_session_id", buyerSessionId);
+
+        const list = (existingAddrs ?? []) as { id: string; address_line1: string; pincode: string }[];
+        const normLine1 = shipLine1.trim().toLowerCase();
+        const alreadySaved = list.some(
+          (a) => a.pincode === cleanPin && (a.address_line1 || "").trim().toLowerCase() === normLine1
+        );
+
+        if (!alreadySaved && list.length < 10) {
+          const { error: insErr } = await (supabase as any).from("buyer_addresses").insert({
+            buyer_session_id: buyerSessionId,
+            buyer_phone: cleanPhone,
+            label: list.length === 0 ? "Home" : "Saved",
+            recipient_name: shipName.trim(),
+            phone: cleanPhone,
+            address_line1: shipLine1.trim(),
+            address_line2: shipLine2.trim() || null,
+            city: shipCity.trim(),
+            state: shipState.trim(),
+            pincode: cleanPin,
+            is_default: list.length === 0,
+          });
+          if (!insErr) savedToProfile = true;
+        }
+      } catch (e) {
+        console.warn("Could not bind address to buyer profile:", e);
+      }
+    }
+
+    toast.success(
+      savedToProfile
+        ? `Shipment created! AWB: ${data.awb} · Address saved to buyer's profile.`
+        : `Shipment created! AWB: ${data.awb}`
+    );
     setShipTarget(null);
     fetchTransactions();
   };
