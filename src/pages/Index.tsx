@@ -12,6 +12,7 @@ import AppLogo from "@/components/AppLogo";
 import PromoBar from "@/components/PromoBar";
 import PwaInstallBanner from "@/components/PwaInstallBanner";
 import InstagramReviewsSection from "@/components/InstagramReviewsSection";
+import { RecentlySoldSlider } from "@/components/RecentlySoldSlider";
 import { CATEGORY_META, CATEGORY_ORDER } from "@/lib/categoryMeta";
 import { isComingSoon } from "@/lib/inventory";
 
@@ -307,6 +308,8 @@ const Index = () => {
             </div>
           </Link>
         </div>
+
+        <RecentlySoldSlider className="mt-8" />
 
         <InstagramReviewsSection className="mt-8" />
 

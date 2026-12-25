@@ -124,3 +124,28 @@ All colors MUST be HSL.
   .slab-ring-gold { background: var(--gradient-slab-gold); background-size: 200% 200%; box-shadow: var(--shadow-slab-gold); }
   .slab-ring-holo { background: var(--gradient-slab-holo); background-size: 200% 200%; box-shadow: var(--shadow-slab-holo); }
 }
+
+@keyframes sold-marquee {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+.sold-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: sold-marquee 42s linear infinite;
+}
+
+.sold-marquee-wrapper:hover .sold-marquee-track,
+.sold-marquee-wrapper:active .sold-marquee-track {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sold-marquee-track {
+    animation: none;
+  }
+  .sold-marquee-wrapper {
+    overflow-x: auto;
+  }
+}
