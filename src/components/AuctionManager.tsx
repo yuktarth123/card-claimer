@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { prepareImageForUpload } from "@/lib/imagePrep";
+import { uploadImageToCloudinary } from "@/lib/mediaUpload";
 import { Database } from "@/integrations/supabase/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -286,22 +286,13 @@ export function AuctionManager({ cards }: { cards: DbCard[] }) {
     let video_url: string | null = existingVideoUrl;
 
     if (photoFile) {
-      let preparedPhoto: File;
       try {
-        preparedPhoto = await prepareImageForUpload(photoFile);
+        photo_url = await uploadImageToCloudinary(photoFile, "card-images");
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Photo upload failed");
         setPublishing(false);
         return;
       }
-      const path = `card-images/${Date.now()}-${Math.random().toString(36).slice(2)}.${preparedPhoto.name.split(".").pop() || "jpg"}`;
-      const { error: upErr } = await supabase.storage.from("card-images").upload(path, preparedPhoto, { cacheControl: "31536000", upsert: false });
-      if (upErr) {
-        toast.error("Photo upload failed");
-        setPublishing(false);
-        return;
-      }
-      photo_url = supabase.storage.from("card-images").getPublicUrl(path).data.publicUrl;
     }
 
     if (videoFile) {

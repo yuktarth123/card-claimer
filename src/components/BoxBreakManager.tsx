@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { prepareImageForUpload } from "@/lib/imagePrep";
+import { uploadImageToCloudinary } from "@/lib/mediaUpload";
 import { ConfirmDialog, type ConfirmState } from "@/components/ConfirmDialog";
 import { Database } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -77,27 +77,14 @@ export function BoxBreakManager() {
 
   const handleUpload = async (file: File) => {
     setUploading(true);
-    let prepared: File;
     try {
-      prepared = await prepareImageForUpload(file);
+      const publicUrl = await uploadImageToCloudinary(file, "break-images");
+      setImageUrl(publicUrl);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Image processing failed");
+      toast.error(err instanceof Error ? err.message : "Image upload failed");
+    } finally {
       setUploading(false);
-      return;
     }
-    const ext = prepared.name.split(".").pop() || "jpg";
-    const path = `break-${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("break-images").upload(path, prepared, {
-      cacheControl: "31536000",
-      upsert: true,
-    });
-    if (error) {
-      toast.error(error.message);
-    } else {
-      const { data } = supabase.storage.from("break-images").getPublicUrl(path);
-      setImageUrl(data.publicUrl);
-    }
-    setUploading(false);
   };
 
   const handleCreate = async () => {

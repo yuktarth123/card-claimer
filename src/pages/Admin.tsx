@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { prepareImageForUpload } from "@/lib/imagePrep";
+import { uploadImageToCloudinary } from "@/lib/mediaUpload";
 import { Database } from "@/integrations/supabase/types";
 import { searchPokemonCards, TCGCard } from "@/lib/pokemontcg";
 import { Button } from "@/components/ui/button";
@@ -577,26 +577,13 @@ const Admin = () => {
     let video_url: string | null = existingVideoUrl;
 
     if (photoFile) {
-      let preparedPhoto: File;
       try {
-        preparedPhoto = await prepareImageForUpload(photoFile);
+        photo_url = await uploadImageToCloudinary(photoFile, "card-images");
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Photo upload failed");
         setPublishing(false);
         return;
       }
-      const path = `card-images/${Date.now()}-${Math.random().toString(36).slice(2)}.${preparedPhoto.name.split(".").pop() || "jpg"}`;
-      const { error: upErr } = await supabase.storage.from("card-images").upload(path, preparedPhoto, {
-        cacheControl: "31536000", // paths are unique per upload (timestamp+random), never overwritten -- safe to cache for a year
-        upsert: false,
-      });
-      if (upErr) {
-        toast.error("Photo upload failed");
-        setPublishing(false);
-        return;
-      }
-      const { data } = supabase.storage.from("card-images").getPublicUrl(path);
-      photo_url = data.publicUrl;
     }
 
     if (videoFile) {
@@ -1795,33 +1782,17 @@ function PrizeEditor() {
   const handleUpload = async (file: File | null) => {
     if (!file) return;
     setUploading(true);
-    let prepared: File;
     try {
-      prepared = await prepareImageForUpload(file);
+      const publicUrl = await uploadImageToCloudinary(file, "prize-images");
+      setImageUrl(publicUrl);
+      toast.success("Image uploaded. Click Save Prize to publish.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Image processing failed");
+      console.error("Prize image upload error:", err);
+      toast.error(err instanceof Error ? err.message : "Image upload failed");
+    } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
-      return;
     }
-    const ext = prepared.name.split(".").pop() || "jpg";
-    const path = `prize-${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`;
-    const { error: upErr } = await supabase.storage.from("prize-images").upload(path, prepared, {
-      cacheControl: "31536000",
-      upsert: false,
-    });
-    if (upErr) {
-      console.error("Prize image upload error:", upErr);
-      toast.error(upErr.message || "Image upload failed");
-      setUploading(false);
-      if (fileRef.current) fileRef.current.value = "";
-      return;
-    }
-    const { data } = supabase.storage.from("prize-images").getPublicUrl(path);
-    setImageUrl(data.publicUrl);
-    setUploading(false);
-    if (fileRef.current) fileRef.current.value = "";
-    toast.success("Image uploaded. Click Save Prize to publish.");
   };
 
   const applyPhotoUrl = () => {

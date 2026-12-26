@@ -15,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "sonner";
 import { Camera, X, Loader2, Video } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { prepareImageForUpload } from "@/lib/imagePrep";
+import { uploadImageToCloudinary } from "@/lib/mediaUpload";
 import { Database } from "@/integrations/supabase/types";
 import { CURRENCY, CARD_CONDITIONS, ITEM_TYPES, INVENTORY_STATUSES, PREORDER_SHIPPING_TEXT, GRADING_COMPANIES, VISUAL_TIERS, SHIPPING_TIERS } from "@/config";
 import { AdditionalPhotosField } from "@/components/AdditionalPhotosField";
@@ -181,25 +181,13 @@ export function EditCardDialog({ card, open, onOpenChange, onSave, onWentLive }:
     let newVideoUrl = card.video_url;
 
     if (photoFile) {
-      let preparedPhoto: File;
       try {
-        preparedPhoto = await prepareImageForUpload(photoFile);
+        newPhotoUrl = await uploadImageToCloudinary(photoFile, "card-images");
       } catch (err) {
         toast.error(err instanceof Error ? err.message : "Failed to upload new photo.");
         setIsSaving(false);
         return;
       }
-      const photoPath = `card-images/${Date.now()}-${Math.random().toString(36).slice(2)}-${preparedPhoto.name}`;
-      const { error: uploadError } = await supabase.storage.from("card-images").upload(photoPath, preparedPhoto, {
-        cacheControl: "31536000", // unique timestamped path, never overwritten -- safe to cache for a year
-      });
-      if (uploadError) {
-        toast.error("Failed to upload new photo.");
-        setIsSaving(false);
-        return;
-      }
-      const { data } = supabase.storage.from("card-images").getPublicUrl(photoPath);
-      newPhotoUrl = data.publicUrl;
     }
 
     if (videoFile) {

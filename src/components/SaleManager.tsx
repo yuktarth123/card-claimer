@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { prepareImageForUpload } from "@/lib/imagePrep";
+import { uploadImageToCloudinary } from "@/lib/mediaUpload";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -159,29 +159,16 @@ export function SaleManager() {
   const handleUpload = async (file: File) => {
     if (!file || !editingId) return;
     setUploading(true);
-    let prepared: File;
     try {
-      prepared = await prepareImageForUpload(file);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Image processing failed");
-      setUploading(false);
-      return;
-    }
-    const ext = prepared.name.split(".").pop() || "jpg";
-    const path = `sale-${editingId}-${Date.now()}.${ext}`;
-    const { error } = await supabase.storage.from("prize-images").upload(path, prepared, {
-      cacheControl: "31536000",
-      upsert: true,
-    });
-    if (error) {
-      console.error("Sale prize upload error:", error);
-      toast.error(error.message);
-    } else {
-      const { data } = supabase.storage.from("prize-images").getPublicUrl(path);
-      setPrizeImageUrl(data.publicUrl);
+      const publicUrl = await uploadImageToCloudinary(file, "prize-images");
+      setPrizeImageUrl(publicUrl);
       toast.success("Image uploaded. Click Save prize to publish.");
+    } catch (err) {
+      console.error("Sale prize upload error:", err);
+      toast.error(err instanceof Error ? err.message : "Image upload failed");
+    } finally {
+      setUploading(false);
     }
-    setUploading(false);
   };
 
   const applyPhotoUrl = () => {

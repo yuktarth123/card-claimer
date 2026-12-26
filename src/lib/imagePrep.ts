@@ -1,11 +1,10 @@
 // Photos land here straight from admins' phones -- often HEIC (iPhone's default
 // camera-roll format) at full camera resolution (3-8MB, 3000-4000px wide).
 // No browser renders HEIC in <img>, so those listings show as broken images
-// for every visitor, and the oversized JPEGs that do render are heavy to
-// decode while scrolling a grid of many listings. Re-encoding everything to a
-// capped-size JPEG before upload fixes both at the source.
-const MAX_DIMENSION = 1600;
-const JPEG_QUALITY = 0.85;
+// for every visitor, and oversized photos are slow to upload and decode.
+// Re-encoding to a capped-size WebP (with JPEG fallback) fixes both at the source.
+const MAX_DIMENSION = 1000;
+const OUTPUT_QUALITY = 0.82;
 
 function looksLikeHeic(file: File): boolean {
   return /\.(heic|heif)$/i.test(file.name) || /^image\/(heic|heif)/i.test(file.type);
@@ -38,11 +37,20 @@ export async function prepareImageForUpload(file: File): Promise<File> {
     if (!ctx) return file;
     ctx.drawImage(bitmap, 0, 0, width, height);
 
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY));
+    let mimeType = "image/webp";
+    let ext = "webp";
+    let blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mimeType, OUTPUT_QUALITY));
+
+    // Older browsers may silently return image/png or null when WebP encoding isn't supported.
+    if (!blob || blob.type !== "image/webp") {
+      mimeType = "image/jpeg";
+      ext = "jpg";
+      blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, mimeType, OUTPUT_QUALITY));
+    }
     if (!blob) return file;
 
-    const newName = file.name.replace(/\.[^.]+$/, "") + ".jpg";
-    return new File([blob], newName, { type: "image/jpeg" });
+    const newName = file.name.replace(/\.[^.]+$/, "") + `.${ext}`;
+    return new File([blob], newName, { type: mimeType });
   } finally {
     bitmap.close();
   }

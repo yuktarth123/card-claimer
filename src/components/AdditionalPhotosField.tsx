@@ -3,8 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Camera, Loader2, X } from "lucide-react";
-import { supabase } from "@/integrations/supabase/client";
-import { prepareImageForUpload } from "@/lib/imagePrep";
+import { uploadImageToCloudinary } from "@/lib/mediaUpload";
 import { toast } from "sonner";
 
 interface Props {
@@ -33,18 +32,8 @@ export function AdditionalPhotosField({ urls, onChange, hideLabel }: Props) {
     if (!file) return;
     setUploading(true);
     try {
-      const prepared = await prepareImageForUpload(file);
-      const path = `card-images/${Date.now()}-${Math.random().toString(36).slice(2)}.${prepared.name.split(".").pop() || "jpg"}`;
-      const { error } = await supabase.storage.from("card-images").upload(path, prepared, {
-        cacheControl: "31536000", // unique timestamped path, never overwritten -- safe to cache for a year
-        upsert: false,
-      });
-      if (error) {
-        toast.error("Photo upload failed");
-      } else {
-        const { data } = supabase.storage.from("card-images").getPublicUrl(path);
-        onChange([...urls, data.publicUrl]);
-      }
+      const publicUrl = await uploadImageToCloudinary(file, "card-images");
+      onChange([...urls, publicUrl]);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Photo upload failed");
     } finally {
