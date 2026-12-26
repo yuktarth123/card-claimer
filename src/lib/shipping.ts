@@ -193,7 +193,19 @@ export async function fetchDelhiveryQuote(
   );
 
   if (error) {
-    return { data: null, error: "Could not fetch shipping estimate right now." };
+    let msg = "Could not fetch shipping estimate right now.";
+    const ctx = (error as { context?: Response }).context;
+    if (ctx && typeof ctx.clone === "function") {
+      try {
+        const body = (await ctx.clone().json()) as { error?: string };
+        if (typeof body?.error === "string" && body.error.trim()) {
+          msg = body.error.trim();
+        }
+      } catch {
+        // Leave fallback message when the error response isn't JSON.
+      }
+    }
+    return { data: null, error: msg };
   }
   if (!data || typeof data.shipping_fee !== "number") {
     return { data: null, error: data?.error || "Shipping unavailable for this pincode." };

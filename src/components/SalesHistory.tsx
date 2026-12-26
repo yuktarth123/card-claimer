@@ -214,7 +214,17 @@ export function SalesHistory() {
     );
     setShippingBusy(false);
     if (error || !data?.ok || !data.awb) {
-      toast.error(data?.error || error?.message || "Delhivery shipment failed.");
+      let msg = data?.error || error?.message || "Delhivery shipment failed.";
+      const ctx = (error as { context?: Response } | null)?.context;
+      if (!data?.error && ctx && typeof ctx.clone === "function") {
+        try {
+          const body = (await ctx.clone().json()) as { error?: string };
+          if (typeof body?.error === "string" && body.error.trim()) msg = body.error.trim();
+        } catch {
+          // Leave fallback message when the error response isn't JSON.
+        }
+      }
+      toast.error(msg);
       fetchTransactions();
       return;
     }
